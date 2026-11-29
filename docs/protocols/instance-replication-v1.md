@@ -175,6 +175,8 @@ Hub 必须先 authorization，再从 authorization 结果取得 local owner并�
 
 同一连接内 opening/open 的重复 OPEN 合流底层操作，但每个请求都收到 OPEN_OK 或 ERROR；closed/conflicted/failed 后返回 `NAMESPACE_REOPEN_REQUIRES_RECONNECT`。
 
+Peer 每连接处于 `opening` 的 target 数（§16；`opening` 自本地 open 前置位，为「OPEN 帧在途」的保守超集）不得超过 `limits.maxConcurrentOpensPerConnection`（缺省 4，约束 ≥ 1）。超额 target 留在 `targeted` 按到达序（= `addTarget` 序）等待，任一在途 target 离开 `opening`（OPEN_OK / ERROR / 超时 / 移除 / 连接收口）即按序补位；排队期不武装 open timer（§18）。
+
 ### 7.2 OPEN_OK `0x11`
 
 | Field | Encoding | Rule |
@@ -582,6 +584,10 @@ Target controller用单一生命周期队列串行化 removeTarget、socket clos
   - **分片形态计数口径（issue #423；ADR 0032 决策 5）**：`listen: false`（SessionHost 独立进程 / worker 分片）下本键**降级为 per-session 计数**——每个 SessionHost 进程各自计数，**聚合上界 = limits 值 × worker 数**；`listen`（edge 与 session 进程内组合）形态保持 **per-connection**（edge 连接级槽位单点，`hub-edge.ts` 的 `inboundAssemblySlots`）。口径差异源自缝的跨进程化，非配置键语义变化：计数键、超额码、ns 级/连接不拆的判据全部不变，listen 模式运行时行为零变化（回归锚 = `packages/ws-replication/test/ws-replication-issue423-observer-emission-split.test.ts` EM-C6a/b）；
 - `assemblyTimeoutMs`（缺省 30_000，约束 = 有限正整数；容器 = timeouts）：接收端 assembly 进度滑动 deadline（每收一 chunk 重置），kind 无关；停滞超时按 kind 收口：live-update → 弃 partial + `RESYNC_REQUIRED{UPDATE_TRANSFER_EXPIRED}`（非终态）；sync-diff → 弃 partial + `RESYNC_REQUIRED{SYNC_TRANSFER_EXPIRED}`（非终态）；snapshot → 弃 partial + `BOOTSTRAP_FAILED` 语义族终局（terminal failed，§18）。
 
+连接级 OPEN 准入（issue #478 / ADR 0036）：
+
+- `maxConcurrentOpensPerConnection`（缺省 4，约束 ≥ 1）：Peer 每连接并发 in-flight OPEN 上界（已 `opening`、未离开的 target 数，§7.1）；**仅 peer 侧生效**，Hub 侧校验并携带但**不读取**（edge 工厂的并发 OPEN 上界仍是模块常数 `MAX_CONCURRENT_OPEN_ADMISSIONS = 4`，§24.5）；peer 不 clamp——值超过对端 edge 工厂上界 ⇒ **必撞** `CONNECTION_POLICY_VIOLATION`（close 1008），即 ADR 0036 决策 1 登记的宿主配置错误；缺省 4 与之齐平，由结构守卫测试锁步（`DEFAULT_REPLICATION_LIMITS.maxConcurrentOpensPerConnection <= MAX_CONCURRENT_OPEN_ADMISSIONS`）。
+
 未发送队列任一上限超出：丢弃全部未发送增量，标记 needs-resync，停止新 UPDATE。已发送窗口等待 ACK或连接断开；窗口收口后由 Peer开始新 reconciliation。
 
 Connection使用 per-namespace队列和 round-robin：control/error/ACK高优先级，data每轮每 namespace最多一个。总队列记账 = 每 namespace 排队字节 + socket `bufferedAmount`（连接级 pipeline）。溢出触发时按最大排队 namespace 整队丢弃至 queued 侧 ≤ low-water——shed 只作用于排队侧（socket 缓冲不可撤回，由水位暂停与 1011 承接）；**严格接纳**：shed 后（或空队列时）接纳 incoming 仍会越限则拒纳该帧并同批丢弃该 namespace 幸存排队帧，以 needs-resync 声明显影（不静默吞、不静默纳）。Control frame 使用独立保留额度 `maxQueuedControlBytes`（缺省 8 MiB；必须 ≥ `maxBootstrapBytes` + 协议开销），额度按 socket 缓冲内未冲刷控制字节计，耗尽为 `CONNECTION_BACKPRESSURE`（close 1011）。水位检查点间隔 = `max(1, floor(ackTimeoutMs / 100))`。round-robin 派发扫描有界：单轮内队首 namespace 窗口满只跳过该 namespace，连续一整轮无可派发 namespace 才停止本轮。
@@ -604,6 +610,7 @@ maxChunkedBootstrapBytes <= maxChunksPerUpdate * maxUpdateBytes  # issue #295 �
 maxChunkedSyncDiffBytes <= maxChunksPerUpdate * maxUpdateBytes   # issue #295 链②同形态
 maxChunksPerUpdate >= 1                            # issue #244
 maxConcurrentAssembliesPerConnection >= 1          # issue #244
+maxConcurrentOpensPerConnection >= 1               # issue #478（peer 侧；Hub 携带不读）
 assemblyTimeoutMs 是有限安全整数且 > 0             # issue #244
 所有 timeout 是有限安全整数且 > 0
 low-water < high-water
@@ -1136,7 +1143,7 @@ namespace 域白名单**（`stableNamespaceCode('NSRT-FATAL-SCHEMA-REARM-INVALID
 - 单帧超连接级上限（与拥塞无关）= 配置错误 → 响亮收口 + 诊断；
 - 内存安全链逐跳有界：session 队列（§17 queue-overflow 纪律）→ 管道（edge 及时消费）→ edge 账本（`maxQueuedBytesPerConnection`，默认 8 MiB）→ 越界即死；慢连接出站最坏账 = `maxQueuedBytesPerConnection` + `maxQueuedControlBytes` 后连接死亡释放；
 - 分块 transfer 无「洞中」形态：连接存活 ⟹ 每只 chunk 已盖章；连接死亡 ⟹ 通道 quiesce 整体 abort，重连恢复（§10.3、ADR 0013/0022 的 abort 语义不变）；
-- OPEN 准入水位（≤16 早期帧/连接、≤4 并发 OPEN）与 pending 水位**定性为故障参数**：打穿 = 宿主传输异常 = 响亮收口，不作流控调参。
+- OPEN 准入水位（≤16 早期帧/连接、≤4 并发 OPEN——协议 §7.1 已对 peer 立约 `maxConcurrentOpensPerConnection`，Edge 据约收口）与 pending 水位**定性为故障参数**：打穿 = 宿主传输异常或 peer 配置错配 = 响亮收口，不作流控调参。
 
 ### 24.6 pacing 与公平性
 

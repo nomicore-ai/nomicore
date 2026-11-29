@@ -89,3 +89,15 @@ no-sink 出口是唯一没有应答的释放路径：peer 侧槽位由 open time
 - **事件序登记（append-only 范围内的有序变化）**：多 target 重连时，`openActiveTargets` 先把全部活跃 controller 投影 `targeted` 再泵，`disconnected → targeted` 边沿整体前移到首个 `targeted → opening` 之前（原为逐 controller 交错）；≤4 target 的 peer 仅 `targeted → opening` 之后的边沿不变。
 - **发布形态**：wire 零变化、Hub 侧行为零变化；公共配置面 append-only（新 `limits` 键，Hub 侧 dormant）；peer 侧行为变化（≥5 活跃 target 的首屏 OPEN 分批）随下一个 minor 发布，非 breaking。
 - **对旧 peer 零帮助**：≤0.6.0 的 peer 对 edge 工厂 Hub 仍会撞线——这是 Hub 侧排队化另票的存在理由，不是本 ADR 的缺口。
+
+## 修订
+
+### issue #478 实施修订（决策 4「先投影全部再泵」按可泵 target 数分支收窄——2026-11-29）
+
+实施 tracer bullet（issue #478）时裁定：决策 4 第 1 条「先把全部活跃的 `disconnected | failed` controller 投影为 `targeted`，再泵」仅在**可泵 target 数（活跃且处于 `targeted | disconnected | failed`）> `maxConcurrentOpensPerConnection`** 时采用；**≤ 窗口**时保留实施前 `openActiveTargets` 的单遍「投影一个、启动一个」顺序（`startOpen()` 仍经连接层泵唯一门，窗口、派生在途计数、释放单点、FIFO 与守卫全部不变）。
+
+两分支均保持决策 4「现状投影语义不变」：每个活跃 `disconnected | failed` controller 仍先投影 `targeted` 再 `startOpen()`；被收窄的只是 ≤ 窗口时**跨 controller** 的交错次序（单遍 vs 两阶段），不是投影语义本身。
+
+本修订解决 ADR 0036 自身的一处内部不相容：后果节「测试（实施 PR 硬门）」⑥（≤4 target 的 peer OPEN 帧时序与事件序**逐字不变**）与后果节「事件序登记」（多 target 重连 `disconnected → targeted` 边沿整体前移、≤4 target 仅 `targeted → opening` 之后不变）对 ≤4 重连给出不同序列。**以 ⑥ 硬门为准**（硬门 > 描述性登记，且与决策 2/6「最小可观察变化」同向）：**事件序登记仅适用于 > 窗口的重连**。依据：Issue #478 验收项 ⑥ 逐字要求 ≤4 target 的事件序不变；按可泵数分支是同时满足两者的唯一形态，且可观察变化严格小于无条件两阶段。
+
+决策 1–3、5–6 与其余后果不变；wire / 公共事件面 / Hub 侧行为零变化。
