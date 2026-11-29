@@ -772,8 +772,10 @@ class PeerConnectionImpl implements PeerReplication {
    *
    * 可泵集合 = 活跃且处于 `targeted | disconnected | failed` 的 controller（Map 插入序）：
    * - **可泵数 ≤ 窗口**：保留实施前 HEAD 的单遍「投影一个、启动一个」顺序（`startOpen()`
-   *   仍经 `pumpOpens()` 唯一门）——≤4 target 的 fresh connect / ready 态 add / 重连事件序
-   *   逐字不变（Issue #478 ⑥ / ADR 0036 `:88` 硬门）；
+   *   仍经 `pumpOpens()` 唯一门；issue #479 D1：启动半步 = `pumpOpens(controller)`，只泵
+   *   当前 controller，不让已 `targeted` 的后继者抢在尚未投影的前序 `disconnected` 之前
+   *   opening）——≤4 target 的 fresh connect / ready 态 add / 重连事件序逐字不变
+   *   （Issue #478 ⑥ / ADR 0036 `:88`/`:97` 硬门）；
    * - **可泵数 > 窗口**：ADR 0036 决策 4 两阶段——先把可泵集合中全部 `disconnected | failed`
    *   投影为 `targeted`（「现状投影语义不变」两分支均保持），再泵一次；`disconnected → targeted`
    *   边沿整体前移（ADR 后果节登记，仅适用于 > 窗口）。
@@ -799,13 +801,14 @@ class PeerConnectionImpl implements PeerReplication {
       return;
     }
     for (const controller of pumpable) {
-      // 只投影本轮尚未处理的 `disconnected | failed`：`pumpable` 是循环前的快照，而前一轮
-      // 泵可能已把后续 controller 置为 `opening`（fresh connect 全为 `targeted` 时首轮泵
-      // 即按序开窗）——对已 `opening` 者再投影会破坏「投影一个、启动一个」的 HEAD 单遍语义。
+      // `pumpable` 是循环前的快照；`setState` 的 observer 同步回调可经公共 API 形成同 tick
+      // 嵌套泵，把后续 controller 提前置为 `opening`——对已 `opening` 者再投影会破坏「投影
+      // 一个、启动一个」的 HEAD 单遍语义（issue #479 D1：本分支的启动半步只作用于当前
+      // controller，`pumpOpens(controller)` 的候选集不含其它 controller）。
       if (controller.state === 'disconnected' || controller.state === 'failed') {
         controller.setState('targeted');
       }
-      this.pumpOpens();
+      this.pumpOpens(controller);
     }
   }
 
@@ -821,10 +824,21 @@ class PeerConnectionImpl implements PeerReplication {
    * 置 `opening`，不触发释放通知）；observer 同步回调经公共 API（`addTarget`/`removeTarget`/
    * `stop`）可形成同 tick 嵌套泵——窗口不变量由「每轮重新派生 `countOpening()` + Map 快照
    * 迭代」保持，不依赖「不可重入」假设。
+   *
+   * issue #479（D1）：可选形参 `only` 把本轮泵粒度限定为单个 controller——候选集 =
+   * `[only]` 或全 Map 快照；守卫、`countOpening()` 派生、`intent/state` 过滤与
+   * `startOpen()` 调用点在两种形态下是**同一段代码**（`startOpen()` 仍只有这一个
+   * 文本调用点——ADR 0036 决策 2 / 包 AGENTS）。`openActiveTargets` 的 ≤ 窗口单遍分支逐
+   * controller 调用 `pumpOpens(controller)`：若仍泵整张 Map，已 `targeted` 的后继者会抢在
+   * 尚未投影的前序 `disconnected` 之前 opening，偏离 ADR 0036 修订段 `:97` 的「投影一个、
+   * 启动一个」单遍语义。省略 `only` = 全 Map 快照（> 窗口两阶段 / `addTarget` 触发点 /
+   * 释放补位 facet 三处既有形态不变）。
    */
-  private pumpOpens(): void {
+  private pumpOpens(only?: PeerNamespaceController): void {
     if (this.connStateValue !== 'ready' || this.goawayActive) return;
-    for (const controller of [...this.controllers.values()]) {
+    // issue #479（D1）：候选集二元——限定单 controller 或全 Map 快照（循环体完全共用）。
+    const candidates = only === undefined ? [...this.controllers.values()] : [only];
+    for (const controller of candidates) {
       if (this.countOpening() >= this.limits.maxConcurrentOpensPerConnection) return;
       if (controller.intent !== 'active' || controller.state !== 'targeted') continue;
       // 同步置 opening + armTimer('open')；排队 target 不经过此处 ⇒ 不烧 openTimeoutMs。
