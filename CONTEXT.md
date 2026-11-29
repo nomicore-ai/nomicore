@@ -179,8 +179,8 @@ _Avoid_: 冻结对象字面量 + 数据属性方法（触发消费方 Proxy 不�
 _Avoid_: master、leader（会误示单写权威或选举语义）、只转发而不持有完整副本的中继
 
 **Peer（边缘实例）**:
-静态连接唯一 Hub 的完整 Nomicore 实例；使用独立 Persistence，断线时保持本地 ROOT 读写，重连后按 state vector/diff 与 Hub 双向合并。Peer 之间不直连，且不能本地修改 SCHEMA 或复制身份。
-_Avoid_: slave、follower（会误示只读或被动复制）
+静态连接唯一 Hub 的完整 Nomicore 实例；使用独立 Persistence，断线时保持本地 ROOT 读写，重连后按 state vector/diff 与 Hub 双向合并。Peer 之间不直连，且不能本地修改 SCHEMA 或复制身份。复制 target 的 OPEN 以每连接在途上界（`maxConcurrentOpensPerConnection`，可配置、缺省 4 与 Edge 的并发 OPEN 上界齐平，ADR 0036）受控发出：拿不到槽位的 target 留在 targeted 按序等待，而非同 tick 全量发出。
+_Avoid_: slave、follower（会误示只读或被动复制）、把 OPEN 在途上界当流控/背压调参（它是对 Edge 准入上界的履约，不是 water mark）
 
 **namespaceId**:
 Registry entry 与实例复制 wire 的唯一 namespace 身份，普通 create 由受控 128-bit CSPRNG 生成 `ns-` + 32 位小写 hex；Registry 在当前进程内只以 namespaceId 排他索引。Persistence 仍用 owner.userId 分区，owner 是 open/create 的本地重要属性但不上 wire，也不参与复制身份；不同实例可为同一 namespaceId 使用不同 owner。
