@@ -32,3 +32,7 @@
 | 9 | conflict-gate (impl) | mabf-sa8 | conflict-gate | 0 | sa-1cd6519f-9fab-4791-8066-d440ce97db95 / child da1cbd67-7a17-4626-aa03-76d61c20c62d | reviewGroup `rg-478-impl-iter0` 成员 B → `wiki/raw/task_478_sa8_conflict_gate_impl.md`；verdict=**clear**（设计期 2 项 evolution-required 已闭合） |
 | — | controller | — | — | — | local commit `1fa4380` | 精确暂存 SA3 changed paths + 证据 artifact；`git diff --cached --check` 通过（修掉 Host brief 尾部空行）；base 复核 = d75bfff 未前进，无需 rebase |
 | 10 | final-verification | mabf-sa7 | final-verification | 0 | sa-540ac690-ae90-4186-8053-5dd4837c8c36 / child 135f7b69-bee2-49ed-b5ac-206a756e3d9a | 动态终验 1fa4380：⑩①②⑥⑧⑨ + 7 释放出口 + 红灯真实性 → `wiki/raw/task_478_sa7_final_verification.md` |
+| 11 | final-verification | mabf-sa7 | final-verification | 0 | sa-540ac690-ae90-4186-8053-5dd4837c8c36 / child 135f7b69-bee2-49ed-b5ac-206a756e3d9a | 动态终验 1fa4380 → `wiki/raw/task_478_sa7_final_verification.md`；verdict=**approve**（0 行为偏差；⑩①②⑥⑧⑨、7 出口、红灯真实性 16 红/10 绿、⑥ 两侧字节相同） |
+| — | controller | — | — | — | local commit `76bdd04` | 仅追加 SA7 证据工件 + dispatch log；base 复核仍 d75bfff，无 rebase |
+| 12 | standards-review | mabf-sa9 | standards-review | 0 | sa-ae63ff38-7496-43f8-99af-e10ae1073ec9 / child 80e11a8b-9377-4735-9d91-b702c1d0dd82 | reviewGroup `rg-478-final-iter0` 成员 A → `wiki/raw/task_478_sa9_standards_review.md` |
+| 13 | spec-review | mabf-sa10 | spec-review | 0 | sa-c0654dce-d430-4736-aa0c-8f4eee28d717 / child 305166d2-6dbb-4cf7-9998-fa3715c09e90 | reviewGroup `rg-478-final-iter0` 成员 B → `wiki/raw/task_478_sa10_spec_review.md`；逐 14 checkbox 判定 |
