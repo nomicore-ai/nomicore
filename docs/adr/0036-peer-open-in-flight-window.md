@@ -87,7 +87,7 @@ no-sink 出口是唯一没有应答的释放路径：peer 侧槽位由 open time
 - **CONTEXT.md** Peer 条目补一句 OPEN 受每连接在途上界约束（可配置、缺省与 Edge 并发 OPEN 上界对齐；本 ADR 随附已改）。
 - **测试（实施 PR 硬门）**：fake Hub 延迟 OPEN_OK 可注入，peer 挂 10 个静态 target——① 任一时刻 `opening` ≤4、其余恒 `targeted`；② 逐个应答 OPEN_OK 后按 `addTarget` 序泵至全部离开 `opening`；③ ns ERROR 应答释放槽位；④ ready 态 `addTarget` 满窗时留在 `targeted`，释放后开；⑤ 含 ≥5 活跃 target 的连接断线重连，新连接首个 tick OPEN 帧 ≤4；⑥ 负控：≤4 target 的 peer OPEN 帧时序与事件序逐字不变；⑦ 缺省锁步守卫：`DEFAULT_REPLICATION_LIMITS.maxConcurrentOpensPerConnection <= MAX_CONCURRENT_OPEN_ADMISSIONS`；⑧ 可配置生效：设 2 → 同 tick `opening` 恰 2；设 10 → 10 个 target 同 tick 全部 `opening`；⑨ 非法值（0 / 负数 / 非整数 / 非数）构造期 TypeError 响亮；⑩ real-transport 动态同构（既有 real-transport 测试族）。既有 15 个断言 `channel-state-changed` 的测试文件零个断言 `from:'disconnected'`，预期零金标翻转，但须全量回归。
 - **事件序登记（append-only 范围内的有序变化）**：多 target 重连时，`openActiveTargets` 先把全部活跃 controller 投影 `targeted` 再泵，`disconnected → targeted` 边沿整体前移到首个 `targeted → opening` 之前（原为逐 controller 交错）；≤4 target 的 peer 仅 `targeted → opening` 之后的边沿不变。
-- **发布形态**：wire 零变化、Hub 侧行为零变化；公共配置面 append-only（新 `limits` 键，Hub 侧 dormant）；peer 侧行为变化（≥5 活跃 target 的首屏 OPEN 分批）随下一个 minor 发布，非 breaking。
+- **发布形态**：wire 零变化、Hub 侧行为零变化；公共配置面 append-only（新 `limits` 键，Hub 侧 dormant）；peer 侧行为变化（≥5 活跃 target 的首屏 OPEN 分批）。定性为缺陷修复（恢复「≥5 活跃 target 的 peer 对 edge 工厂 Hub 可连」这一本应成立的行为），无新功能面——新配置键是该修复的配置面而非独立特性——故随 **patch** 发布（`@nomicore/ws-replication` 0.6.1，`@nomicore/yjs-server` 因 `workspace:*` 依赖解析连带 0.6.1），非 breaking。
 - **对旧 peer 零帮助**：≤0.6.0 的 peer 对 edge 工厂 Hub 仍会撞线——这是 Hub 侧排队化另票的存在理由，不是本 ADR 的缺口。
 
 ## 修订
