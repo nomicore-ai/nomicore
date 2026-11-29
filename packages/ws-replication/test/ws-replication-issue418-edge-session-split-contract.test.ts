@@ -188,6 +188,7 @@ const FROZEN_LIMITS = {
   maxConcurrentAssembliesPerConnection: 4,
   maxChunkedBootstrapBytes: 4 * 1024 * 1024,
   maxChunkedSyncDiffBytes: 4 * 1024 * 1024,
+  maxConcurrentOpensPerConnection: 4, // issue #478（peer OPEN 在途窗口，ADR 0036）
 } as const;
 
 const FROZEN_TIMEOUTS = {

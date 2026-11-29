@@ -80,6 +80,12 @@ export interface PeerNamespaceHost {
    *  触发面由调用点保证（仅 onTimerFired 尾部）；连接侧状态/stopping/transport 门
    *  由实现方持有（非 ready 态一律 no-op——既有恢复轨道接管）。 */
   requestConnectionRecovery(namespaceId: string): void;
+  /** issue #478（ADR 0036 决策 3）：本 controller **离开 `opening`** 时通知连接层泵一次
+   *  OPEN 在途窗口（释放槽位 → 按 FIFO 补位）。唯一调用点 = `setState` 在 state 写入与
+   *  `channel-state-changed` 发射之后（同态早退保证一次 opening episode 恰一次通知）；
+   *  连接层实现 `pumpOpens()`，守卫 `connState === 'ready' && !goawayActive` 吸收收口期
+   *  通知。内部 facet：不进 `src/index.ts` 公共面。 */
+  requestOpenPump(): void;
   /** issue #244（ADR 0013:62）：连接级入站方向（hub→peer）并发 assembly 准入——每
    *  (连接, 入站方向) 上限 = limits.maxConcurrentAssembliesPerConnection（缺省 4）。
    *  幂等：同一 ns 已占槽再询恒 true（重复首 chunk 防御由 assembler 状态机承接）。 */
@@ -1320,15 +1326,6 @@ export class PeerNamespaceController {
     return this.cleanupResources();
   }
 
-  /** 连接 ready（重连/重建后）：非终态 target 重新 OPEN。 */
-  onConnectionReady(): void {
-    if (this.intent !== 'active') return;
-    if (this.state === 'disconnected' || this.state === 'failed') {
-      this.setState('targeted');
-      this.startOpen();
-    }
-  }
-
   // ─────────────────────────────── round / live ───────────────────────────────
 
   private startRound(): void {
@@ -2031,7 +2028,7 @@ export class PeerNamespaceController {
    * 释放、`closed` 终态、重连不自动重开、不产生重试循环）。收口动作经既有唯一
    * CLOSE_NAMESPACE 发送点 `removeTarget()`——**不是新机制**：它同时保证「恰一帧」
    * （Memoized 幂等合流 + closing/终态早退）、「不自动重开」（`intent='removed'` 令
-   * `onConnectionReady`/`openActiveTargets` 跳过）、「资源立即释放」（drain 已接纳 apply
+   * `openActiveTargets` 跳过）、「资源立即释放」（drain 已接纳 apply
    * → 处置 session/lease）三个契约。恢复入口保持 ADR 0018 §3 的三条：显式 re-add、
    * reset-replica、进程重启。
    *
@@ -2225,6 +2222,12 @@ export class PeerNamespaceController {
         to: state,
       });
     }
+    // issue #478（ADR 0036 决策 3 / O2 顺序）：离开 `opening` = 释放一个 OPEN 在途槽位——
+    // state 写入 → observer 发射 → 经宿主 facet 通知连接层泵一次（释放边沿先于补位 opening
+    // 边沿被观察）。同态早退 + state 唯一写点 ⇒ 一次 opening episode 恰一次释放通知；
+    // 全部出口（OPEN_OK / ns ERROR / open 超时 / removeTarget / 连接失联 / GOAWAY 静默 /
+    // fatal / stop）结构性覆盖。observer 缺席不影响通知（窗口是行为契约而非观测面）。
+    if (from === 'opening') this.host.requestOpenPump();
   }
 
   // ─────────────────────────────── 观测发射辅助（§3/§4 safe-field） ───────────────────────────────

@@ -152,6 +152,9 @@ class PeerConnectionImpl implements PeerReplication {
       connectionEpoch: () => this.connectionEpochValue,
       // issue #254：timer 族 namespace 超时收口（finalize('failed')）后的恢复触发
       requestConnectionRecovery: (namespaceId) => this.onNamespaceRecoveryRequested(namespaceId),
+      // issue #478（ADR 0036 决策 3）：controller 离开 `opening` 的释放单点通知——经本
+      // 内部 facet 泵一次 OPEN 在途窗口（不在公共面）。
+      requestOpenPump: () => this.pumpOpens(),
       // issue #244（D3）：连接级并发 assembly 准入——幂等（同 ns 已占槽恒 true；
       // 重复首 chunk 防御由 assembler 状态机承接）+ 满额拒纳（缺省 4 → 第 5 个 → VIOLATION）
       tryBeginInboundAssembly: (namespaceId) => {
@@ -303,7 +306,9 @@ class PeerConnectionImpl implements PeerReplication {
     const controller = new PeerNamespaceController(this.host, target);
     this.controllers.set(target.namespaceId, controller);
     if (this.connStateValue === 'ready') {
-      controller.startOpen();
+      // issue #478（ADR 0036 决策 4 触发点 2）：经窗口泵启动——新 controller 位于 Map 尾部，
+      // FIFO 自然排在既有等待者之后；窗口满时留在 targeted。
+      this.pumpOpens();
     } else if (this.connStateValue === 'blocked' || this.connStateValue === 'backoff') {
       // 连接未就绪时新 target：等 ready 后 openActiveTargets 处理（blocked → 重建）
       if (this.connStateValue === 'blocked') {
@@ -762,18 +767,92 @@ class PeerConnectionImpl implements PeerReplication {
     fn(controller);
   }
 
+  /**
+   * issue #478（ADR 0036 决策 4）：ready 入口的 target 重开——hybrid 形态（O1 裁定）。
+   *
+   * 可泵集合 = 活跃且处于 `targeted | disconnected | failed` 的 controller（Map 插入序）：
+   * - **可泵数 ≤ 窗口**：保留实施前 HEAD 的单遍「投影一个、启动一个」顺序（`startOpen()`
+   *   仍经 `pumpOpens()` 唯一门；issue #479 D1：启动半步 = `pumpOpens(controller)`，只泵
+   *   当前 controller，不让已 `targeted` 的后继者抢在尚未投影的前序 `disconnected` 之前
+   *   opening）——≤4 target 的 fresh connect / ready 态 add / 重连事件序逐字不变
+   *   （Issue #478 ⑥ / ADR 0036 `:88`/`:97` 硬门）；
+   * - **可泵数 > 窗口**：ADR 0036 决策 4 两阶段——先把可泵集合中全部 `disconnected | failed`
+   *   投影为 `targeted`（「现状投影语义不变」两分支均保持），再泵一次；`disconnected → targeted`
+   *   边沿整体前移（ADR 后果节登记，仅适用于 > 窗口）。
+   *
+   * `closed/conflicted`：等待显式 re-add（§14.1）。
+   */
   private openActiveTargets(): void {
     if (this.goawayActive) return;
-    for (const controller of [...this.controllers.values()]) {
-      if (controller.intent !== 'active') continue;
-      if (controller.state === 'targeted') {
-        controller.startOpen();
-      } else if (controller.state === 'disconnected' || controller.state === 'failed') {
-        controller.setState('targeted');
-        controller.startOpen();
+    const pumpable = [...this.controllers.values()].filter(
+      (controller) =>
+        controller.intent === 'active' &&
+        (controller.state === 'targeted' ||
+          controller.state === 'disconnected' ||
+          controller.state === 'failed'),
+    );
+    if (pumpable.length > this.limits.maxConcurrentOpensPerConnection) {
+      for (const controller of pumpable) {
+        if (controller.state === 'disconnected' || controller.state === 'failed') {
+          controller.setState('targeted');
+        }
       }
-      // closed/conflicted：等待显式 re-add（§14.1）
+      this.pumpOpens();
+      return;
     }
+    for (const controller of pumpable) {
+      // `pumpable` 是循环前的快照；`setState` 的 observer 同步回调可经公共 API 形成同 tick
+      // 嵌套泵，把后续 controller 提前置为 `opening`——对已 `opening` 者再投影会破坏「投影
+      // 一个、启动一个」的 HEAD 单遍语义（issue #479 D1：本分支的启动半步只作用于当前
+      // controller，`pumpOpens(controller)` 的候选集不含其它 controller）。
+      if (controller.state === 'disconnected' || controller.state === 'failed') {
+        controller.setState('targeted');
+      }
+      this.pumpOpens(controller);
+    }
+  }
+
+  /**
+   * issue #478（ADR 0036 决策 2–4）：连接级 OPEN 在途窗口泵——`startOpen()` 的唯一调用点。
+   *
+   * 守卫 `connState === 'ready' && !goawayActive`：全部连接级收口路径都先迁连接态（或先置
+   * `goawayActive`）再投影 controller，故收口期释放通知被守卫吸收；离开 ready 无需显式清零——
+   * 全部 controller 被投影 `disconnected | closed`，派生在途计数自动归零。
+   *
+   * FIFO = `controllers` Map 插入序（= `addTarget` 序；re-add 不重插）；每轮重新派生在途数
+   * （无独立计数器——ADR 0036 决策 3）。泵自身不递归（`startOpen()` 的同步前缀只把 controller
+   * 置 `opening`，不触发释放通知）；observer 同步回调经公共 API（`addTarget`/`removeTarget`/
+   * `stop`）可形成同 tick 嵌套泵——窗口不变量由「每轮重新派生 `countOpening()` + Map 快照
+   * 迭代」保持，不依赖「不可重入」假设。
+   *
+   * issue #479（D1）：可选形参 `only` 把本轮泵粒度限定为单个 controller——候选集 =
+   * `[only]` 或全 Map 快照；守卫、`countOpening()` 派生、`intent/state` 过滤与
+   * `startOpen()` 调用点在两种形态下是**同一段代码**（`startOpen()` 仍只有这一个
+   * 文本调用点——ADR 0036 决策 2 / 包 AGENTS）。`openActiveTargets` 的 ≤ 窗口单遍分支逐
+   * controller 调用 `pumpOpens(controller)`：若仍泵整张 Map，已 `targeted` 的后继者会抢在
+   * 尚未投影的前序 `disconnected` 之前 opening，偏离 ADR 0036 修订段 `:97` 的「投影一个、
+   * 启动一个」单遍语义。省略 `only` = 全 Map 快照（> 窗口两阶段 / `addTarget` 触发点 /
+   * 释放补位 facet 三处既有形态不变）。
+   */
+  private pumpOpens(only?: PeerNamespaceController): void {
+    if (this.connStateValue !== 'ready' || this.goawayActive) return;
+    // issue #479（D1）：候选集二元——限定单 controller 或全 Map 快照（循环体完全共用）。
+    const candidates = only === undefined ? [...this.controllers.values()] : [only];
+    for (const controller of candidates) {
+      if (this.countOpening() >= this.limits.maxConcurrentOpensPerConnection) return;
+      if (controller.intent !== 'active' || controller.state !== 'targeted') continue;
+      // 同步置 opening + armTimer('open')；排队 target 不经过此处 ⇒ 不烧 openTimeoutMs。
+      controller.startOpen();
+    }
+  }
+
+  /** 在途 = 处于 `opening` 的 controller 数（派生读取；无独立计数器——ADR 0036 决策 3）。 */
+  private countOpening(): number {
+    let count = 0;
+    for (const controller of this.controllers.values()) {
+      if (controller.state === 'opening') count += 1;
+    }
+    return count;
   }
 
   // ─────────────────────────────── 连接级帧出入 ───────────────────────────────
