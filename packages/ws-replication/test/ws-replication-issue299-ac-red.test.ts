@@ -218,6 +218,8 @@ describe('issue #299 切片 1：snapshot/sync-diff 聚合上限配置链（红�
       'maxConcurrentAssembliesPerConnection',
       'maxChunkedBootstrapBytes',
       'maxChunkedSyncDiffBytes',
+      // issue #478：peer OPEN 在途窗口（ADR 0036；键集精确集合断言保持）
+      'maxConcurrentOpensPerConnection',
     ];
     const actualLimitKeys = Object.keys(DEFAULT_REPLICATION_LIMITS).sort();
     expect(

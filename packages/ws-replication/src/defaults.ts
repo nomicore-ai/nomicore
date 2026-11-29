@@ -32,6 +32,8 @@ export const DEFAULT_REPLICATION_LIMITS: Readonly<ReplicationLimits> = Object.fr
   // issue #295（ADR 0022 配置表值）：snapshot / sync-diff 单笔聚合上限（缺省各 4 MiB）
   maxChunkedBootstrapBytes: 4 * 1024 * 1024,
   maxChunkedSyncDiffBytes: 4 * 1024 * 1024,
+  // issue #478（ADR 0036 决策 1）：peer 每连接 OPEN 在途窗口（缺省 4 = edge 工厂并发 OPEN 上界）
+  maxConcurrentOpensPerConnection: 4,
 });
 
 /** 冻结默认 timeouts（§2 注释值；与 harness CONTRACT_TIMEOUTS 逐值一致）。

@@ -55,6 +55,15 @@ export interface ReplicationLimits {
    *  申报上界（接收端首 chunk 分配前校验，kind=2）。4 MiB 缺省；约束同 bootstrap 链②
    *  （各自新键显式表达时响亮生效）。 */
   readonly maxChunkedSyncDiffBytes: number; // 4 MiB
+  /** issue #478（ADR 0036 决策 1）：**仅 peer 侧生效**的每连接 OPEN 在途窗口上界——任一时刻
+   *  处于在途（controller `state === 'opening'`、尚未离开）的 OPEN target 数不得超过本值；
+   *  超额 target 留在 `targeted` 按 `addTarget` 序排队（排队期不武装 open timer）。
+   *  4 缺省（= 公共 edge 工厂并发 OPEN 上界 `MAX_CONCURRENT_OPEN_ADMISSIONS`，由结构守卫
+   *  测试锁步）；约束 ≥ 1（正安全整数；`validateLimits` 启动期响亮 TypeError，零运行时 clamp）。
+   *  Hub 侧校验并**携带但不读取**该键——edge 工厂的上界仍是模块常数，peer 不 clamp：
+   *  值超过对端 edge 工厂上界 ⇒ 必撞 `CONNECTION_POLICY_VIOLATION`（close 1008），
+   *  即 ADR 0036 登记的宿主配置错误信号。 */
+  readonly maxConcurrentOpensPerConnection: number; // 4
 }
 
 export interface ReplicationTimeouts {

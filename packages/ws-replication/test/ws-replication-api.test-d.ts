@@ -442,6 +442,9 @@ describe('`@nomicore/ws-replication` observer seam（issue #177）', () => {
     expectTypeOf<ReplicationLimits['maxChunkedSyncDiffBytes']>().toEqualTypeOf<number>();
     expectTypeOf<typeof DEFAULT_REPLICATION_LIMITS['maxChunkedBootstrapBytes']>().toEqualTypeOf<number>();
     expectTypeOf<typeof DEFAULT_REPLICATION_LIMITS['maxChunkedSyncDiffBytes']>().toEqualTypeOf<number>();
+    // issue #478：peer OPEN 在途窗口进入公共类型面（必填 number；缺省 4 经 DEFAULT 提供）
+    expectTypeOf<ReplicationLimits['maxConcurrentOpensPerConnection']>().toEqualTypeOf<number>();
+    expectTypeOf<typeof DEFAULT_REPLICATION_LIMITS['maxConcurrentOpensPerConnection']>().toEqualTypeOf<number>();
   });
 
   it('观察面不回传控制能力：回调返回 void；事件对象全部 primitive 字段（无函数/对象引用字段）', () => {

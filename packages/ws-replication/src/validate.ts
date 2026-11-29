@@ -156,6 +156,8 @@ export function validateLimits(limits: ReplicationLimits): void {
   // issue #295（slice 1）：snapshot / sync-diff 聚合上限两键值门（正有限安全整数；缺省 4 MiB 恒合法）
   positiveSafeInteger(limits.maxChunkedBootstrapBytes, 'maxChunkedBootstrapBytes');
   positiveSafeInteger(limits.maxChunkedSyncDiffBytes, 'maxChunkedSyncDiffBytes');
+  // issue #478（ADR 0036 决策 1）：peer OPEN 在途窗口上界（约束 ≥ 1；Hub 侧校验并携带不读）
+  positiveSafeInteger(limits.maxConcurrentOpensPerConnection, 'maxConcurrentOpensPerConnection');
 
   const budget = limits.maxFrameBytes - PROTOCOL_OVERHEAD_BYTES;
   assertCollKind(
