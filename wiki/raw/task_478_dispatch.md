@@ -36,3 +36,5 @@
 | — | controller | — | — | — | local commit `76bdd04` | 仅追加 SA7 证据工件 + dispatch log；base 复核仍 d75bfff，无 rebase |
 | 12 | standards-review | mabf-sa9 | standards-review | 0 | sa-ae63ff38-7496-43f8-99af-e10ae1073ec9 / child 80e11a8b-9377-4735-9d91-b702c1d0dd82 | reviewGroup `rg-478-final-iter0` 成员 A → `wiki/raw/task_478_sa9_standards_review.md` |
 | 13 | spec-review | mabf-sa10 | spec-review | 0 | sa-c0654dce-d430-4736-aa0c-8f4eee28d717 / child 305166d2-6dbb-4cf7-9998-fa3715c09e90 | reviewGroup `rg-478-final-iter0` 成员 B → `wiki/raw/task_478_sa10_spec_review.md`；逐 14 checkbox 判定 |
+| 12 | standards-review | mabf-sa9 | standards-review | 0 | sa-ae63ff38-7496-43f8-99af-e10ae1073ec9 / child 80e11a8b-9377-4735-9d91-b702c1d0dd82 | reviewGroup `rg-478-final-iter0` 成员 A → `wiki/raw/task_478_sa9_standards_review.md`；verdict=**approve**（0 BLOCKER/MAJOR；4 MINOR 不阻断；root 门交 CI 为合并硬前置） |
+| 13 | spec-review | mabf-sa10 | spec-review | 0 | sa-c0654dce-d430-4736-aa0c-8f4eee28d717 / child 305166d2-6dbb-4cf7-9998-fa3715c09e90 | reviewGroup `rg-478-final-iter0` 成员 B → `wiki/raw/task_478_sa10_spec_review.md`；verdict=**approve**（14/14 AC 满足；2 MINOR 不阻断） |
