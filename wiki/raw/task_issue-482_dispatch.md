@@ -48,3 +48,19 @@ Task type: bug
 | 17 | mabf-sa4 | implementation-review | 1 | sa-c7fe3aed-d0dc-41b8-b077-5fdab1c36381 | wiki/raw/task_issue-482_sa4_review.md | reviewGroup `rg-482-impl-iter1` — **verdict=approve** (0 BLOCKER / 0 MAJOR / 5 MINOR): deep-merge/arbitration/INV-4/RA10/navOrReject/anchor falsifiability/ALLOW closure/doc write-back/gate honesty all verified statically; MINOR: O-1 unregistered pre-existing E205 blind spot (route design → T1 (F)), O-2 comment over-strong, O-3 stale `makeRefResolver` docblock judgment (non-blocking, pre-existing), O-4 gate-8 registration (Controller act, merge precondition), O-5 root `pnpm test` env-noise → CI |
 | 18 | mabf-sa8 | conflict-gate | 1 | sa-13b4a444-a05f-43bd-b011-eea798340194 | (same as #16) | terminal fact of the same dispatch: `clear`, zero ADR/normative/public-surface/write-slot diff, E204 touch set only narrows |
 | 19 | mabf-sa1 | design | 2 | sa-5da6a784-b96f-478e-8cba-8f756b7b052a | wiki/raw/task_issue-482_design.md (rev) | **Documentation-only closure** of SA4 O-1 (add audit row + explicit cession as T1 case (F)), SA2 N-1 residual「后续嵌套写 E204」in 5 places, SA8 RA11 stage label (S7) + make §10.5 T1 registrable verbatim. Writable file = design artifact only; zero code/test/normative/ADR change. Rationale: ticket AC demands every blind spot have a ruling; the design artifact is part of the delivered diff, and it must not ship with a known unregistered blind spot |
+
+## Delivery commit & gate-8 registration (before final review group)
+
+- Local commit `139e006164f84724b1bd93c60ec676185b4c001c` — 18 exact paths staged from SA3 changed paths + fixed `wiki/raw` artifacts. `git diff --cached --check` first flagged `wiki/raw/task_issue-482.md:242 new blank line at EOF`; trimmed the trailing blank lines of that Host brief and re-staged — check clean on retry. Worktree clean after commit; Host identity refreshed to `139e006`.
+- Base re-checked at commit time: ticket body has no `Branch:` line / no `## Parent` → authoritative base = default `main`; `git fetch origin main` → `6517fa4aa803d90badcf457b74caba719dc15689` == commit parent; 0 behind / 1 ahead; no rebase needed.
+- Gate-8 registration executed (ticket AC「超出本 PR 体量的工作另立 ticket 并在本 issue 评论登记」; SA4 O-4 merge precondition):
+  - **T1 follow-up ticket created: #483** — body extracted verbatim from design artifact §10.5 (iteration 2), incl. (A)–(F), RA3 polarities, the `(C)` = #482 R-6 new-entry annotation, bypass and repair direction.
+  - **#482 registration comment `7308451966`, `updated_at 2026-12-01T10:36:54Z`** — D4 cession declaration (§10.3 verbatim) + T1 #483 link + cross-repo follow-ups + release-note line (SA8 RA14) + non-blocking observations (SA4 O-2/O-3, SA8 RA12).
+  - Issue comments re-read after registration: 2 total — `7302861101` (`2026-12-01T06:25:47Z`, archived original body) and `7308451966` (`2026-12-01T10:36:54Z`, gate-8 registration). No new owner requirement.
+
+## Final review group (mandatory delivery gate)
+
+| # | Role | Phase | Iter | Dispatch id | Artifact | Notes |
+|---|---|---|---|---|---|---|
+| 20 | mabf-sa9 | standards-review | 0 | (Host work records) | wiki/raw/task_issue-482_sa9_standards_review.md | reviewGroup `rg-482-delivery-iter0` — final standards review of committed HEAD `139e006` vs base `6517fa4`: repo/engineering standards, module AGENTS contracts, test discipline (no skip/only/fails), scope closure, version bump, doc write-back quality, commit hygiene |
+| 21 | mabf-sa10 | spec-review | 0 | (Host work records) | wiki/raw/task_issue-482_sa10_spec_review.md | reviewGroup `rg-482-delivery-iter0` — final spec review against ticket AC 1–5 (提取语义 / 下游回归 / mutation-local 审计 / 文档与发布 / 验证门), Owner comment `7302861101`, gate-8 registration `7308451966` + T1 `#483`, and normative specs (vfsl 联合键空间, ADR-0003 INV-4 / non-Plan-C, ADR-0007 #237 fatal classification) |
