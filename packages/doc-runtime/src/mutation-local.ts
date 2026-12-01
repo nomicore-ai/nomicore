@@ -52,6 +52,15 @@
  * issue #482 审计裁决 R-6/R-7/R-12/R-13：S7 换根导航按剩余路径容许性偏好匹配成员
  * （mutation.ts `probeUnion` 非抛出探测）；无匹配 / 无容许匹配 = `UnionViewMismatchError`
  * → `navOrReject` 领域拒绝零写入（E204 保留给两树分歧）。
+ *
+ * issue #486 D1/D3(a)：S7 detached 构造的**节点不再取自导航结果**——终段 / 数组元素 /
+ * 目标位节点由 S6 已算出的 proposed 边界值驱动（`resolveBuildSite` 双树伴走：union 位取
+ * 声明序首个值合法成员 = D4；构造经 `buildDetachedValue(derived, site, …)`）。七处构造点
+ * 逐一改为 `BuildSite`：target（`{node: descendStructureNode(…), valueNode: plan.node}`）、
+ * record/parent fast+legacy（`childBuildSite`）、array fast（`elementBuildSite`）、array
+ * legacy / union array-*（`resolveBuildSite` + `elementBuildSite`）、union set
+ * （`resolveBuildSite`）；union set 的 `targetNav` 换 `navigateLiveForSet`（仅可容许性核，
+ * 不读终点旧值——D3(b)，ADR-0007 #237 条款 4(iii)）。导航位语义（R-6/R-7/R-14）零改动。
  */
 import * as Y from 'yjs';
 import type { DerivedSchema, StructureNode } from '@nomicore/vfsl';
@@ -66,9 +75,9 @@ import type { ElementwiseArrayMutationPayload, ElementwiseEntryMutationPayload, 
 import { carrierMismatchIssue, walk } from './extract.js';
 import { makeRefResolver } from './resolve.js';
 import { carrierOf, probeRoot } from './carrier.js';
-import { buildDetachedValue } from './detached-build.js';
+import { buildDetachedValue, childBuildSite, elementBuildSite, resolveBuildSite } from './detached-build.js';
 import type { PreparedCommit } from './mutation.js';
-import { navigateLive, UnionViewMismatchError } from './mutation.js';
+import { navigateLive, navigateLiveForSet, UnionViewMismatchError } from './mutation.js';
 import type { MutationIssue } from './mutation.js';
 import { DerivedInvariantError } from './fatal.js';
 import type { BoundaryCommitFacts, VerifyPlan } from './install-verify.js';
@@ -288,7 +297,9 @@ export function prepareLocalMutation(derived: DerivedSchema, doc: Y.Doc, mutatio
       if (!applied.ok) return { kind: 'fail', issues: issuesOf(applied.result) };
       // S7：detached 构造（目标位结构节点可能为 union/map/array/leaf/plain/xml——统一构造）
       const targetNode = descendStructureNode(derived, mutation.path);
-      const built = buildDetachedValue(derived, targetNode, mutation.value, mutation.path);
+      // issue #486 K5：目标位构造位 = 结构节点 + 边界值节点（目标位为 union 时由
+      // buildUnion 按 proposed 值驱动 ⇒ (E1)）；节点不再取自导航结果。
+      const built = buildDetachedValue(derived, { node: targetNode, valueNode: plan.node }, mutation.value, mutation.path);
       if (built.kind === 'issue') return failIssue(built.issue.path, built.issue.message);
       const facts: BoundaryCommitFacts = { kind: 'set', parent: parentMap, key: key as string, installed: built.value };
       return {
@@ -356,8 +367,13 @@ export function prepareLocalMutation(derived: DerivedSchema, doc: Y.Doc, mutatio
           commit = { kind: 'delete', parent: parentMap, key: key as string };
           facts = { kind: 'delete', parent: parentMap, key: key as string };
         } else {
-          const childNode = descendStructureNode(derived, mutation.path);
-          const built = buildDetachedValue(derived, childNode, mutation.value, mutation.path);
+          // issue #486 K5：构造位两侧同步下钻（Record 值位 union 由 buildUnion 值驱动）。
+          const built = buildDetachedValue(
+            derived,
+            childBuildSite({ node: resolvedBoundary, valueNode: plan.node }, key as string),
+            mutation.value,
+            mutation.path,
+          );
           if (built.kind === 'issue') return failIssue(built.issue.path, built.issue.message);
           commit = { kind: 'set', parent: parentMap, key: key as string, value: built.value };
           facts = { kind: 'set', parent: parentMap, key: key as string, installed: built.value };
@@ -383,8 +399,13 @@ export function prepareLocalMutation(derived: DerivedSchema, doc: Y.Doc, mutatio
         commit = { kind: 'delete', parent: parentMap, key: key as string };
         facts = { kind: 'delete', parent: parentMap, key: key as string };
       } else {
-        const childNode = descendStructureNode(derived, mutation.path);
-        const built = buildDetachedValue(derived, childNode, mutation.value, mutation.path);
+        // issue #486 K5：构造位同 fast path（本分支仅两树分歧可达）。
+        const built = buildDetachedValue(
+          derived,
+          childBuildSite({ node: resolvedBoundary, valueNode: plan.node }, key as string),
+          mutation.value,
+          mutation.path,
+        );
         if (built.kind === 'issue') return failIssue(built.issue.path, built.issue.message);
         commit = { kind: 'set', parent: parentMap, key: key as string, value: built.value };
         facts = { kind: 'set', parent: parentMap, key: key as string, installed: built.value };
@@ -450,9 +471,10 @@ export function prepareLocalMutation(derived: DerivedSchema, doc: Y.Doc, mutatio
           const values = mutation.values!;
           const builtValues: unknown[] = [];
           for (let i = 0; i < values.length; i++) {
+            // issue #486 K5：元素位两侧同步下钻（元素 union 由 buildUnion 值驱动）。
             const built = buildDetachedValue(
               derived,
-              resolvedBoundary.element,
+              elementBuildSite({ node: resolvedBoundary, valueNode: plan.node }),
               values[i]!,
               [...mutation.path, mutation.index! + i],
             );
@@ -487,13 +509,19 @@ export function prepareLocalMutation(derived: DerivedSchema, doc: Y.Doc, mutatio
       }
       const target = resolvedTarget.live as Y.Array<unknown>;
       const beforeLength = target.length;
+      // issue #486 K5：元素构造位由 S6 proposed 边界值驱动（入口归一化在 relPath=[] 下仍按
+      // 整个 proposed 数组选值合法成员 ⇒ 数组成员元素位）；导航结果仅用于 live 目标与
+      // `resolvedNode.kind==='array'` E204 核（文案不变）。
+      const elementSite = elementBuildSite(
+        resolveBuildSite(derived, { node: boundaryNode, valueNode: plan.node }, [], applied.proposedBoundary),
+      );
       let commit: PreparedCommit;
       let facts: BoundaryCommitFacts;
       if (mutation.op === 'array-insert') {
         const values = mutation.values!;
         const builtValues: unknown[] = [];
         for (let i = 0; i < values.length; i++) {
-          const built = buildDetachedValue(derived, resolvedNode.element, values[i]!, [...mutation.path, mutation.index! + i]);
+          const built = buildDetachedValue(derived, elementSite, values[i]!, [...mutation.path, mutation.index! + i]);
           if (built.kind === 'issue') return failIssue(built.issue.path, built.issue.message);
           builtValues.push(built.value);
         }
@@ -553,11 +581,16 @@ export function prepareLocalMutation(derived: DerivedSchema, doc: Y.Doc, mutatio
         }
         const target = resolvedTarget.live as Y.Array<unknown>;
         const beforeLength = target.length;
+        // issue #486 K5：元素构造位由构造位游走产出（relPath 上的 union 位逐个按 proposed
+        // 子值选成员）；arrayNav 仅定位写入位 live Y.Array 与 E204 核。
+        const elementSite = elementBuildSite(
+          resolveBuildSite(derived, { node: boundaryNode, valueNode: plan.node }, plan.relPath, applied.proposedBoundary),
+        );
         if (mutation.op === 'array-insert') {
           const values = mutation.values!;
           const builtValues: unknown[] = [];
           for (let i = 0; i < values.length; i++) {
-            const built = buildDetachedValue(derived, resolvedNode.element, values[i]!, [...mutation.path, mutation.index! + i]);
+            const built = buildDetachedValue(derived, elementSite, values[i]!, [...mutation.path, mutation.index! + i]);
             if (built.kind === 'issue') return failIssue(built.issue.path, built.issue.message);
             builtValues.push(built.value);
           }
@@ -576,10 +609,18 @@ export function prepareLocalMutation(derived: DerivedSchema, doc: Y.Doc, mutatio
           commit = { kind: 'delete', parent: parentMap, key: key as string };
           facts = { kind: 'delete', parent: parentMap, key: key as string };
         } else {
-          const targetNav = navOrReject(plan.prefix, () => navigateLive(rootLive, boundaryNode, boundaryLogical, plan.relPath, resolve));
+          // issue #486 K6/D3(b)：set 终点只做写入位可容许性核（不读终点旧值、不做终点
+          // 视角匹配——(F) E205 可达触发点封闭）；构造位独立产出（K5：按 proposed 边界值
+          // 选值合法成员，D4 声明序；构造失败直接返回该 issue，不跨成员重试）。
+          const targetNav = navOrReject(plan.prefix, () => navigateLiveForSet(rootLive, boundaryNode, boundaryLogical, plan.relPath, resolve));
           if (targetNav.kind === 'fail') return { kind: 'fail', issues: targetNav.issues };
-          const targetStep = targetNav.value;
-          const built = buildDetachedValue(derived, targetStep.node, mutation.value, mutation.path);
+          const site = resolveBuildSite(
+            derived,
+            { node: boundaryNode, valueNode: plan.node },
+            plan.relPath,
+            applied.proposedBoundary,
+          );
+          const built = buildDetachedValue(derived, site, mutation.value, mutation.path);
           if (built.kind === 'issue') return failIssue(built.issue.path, built.issue.message);
           commit = { kind: 'set', parent: parentMap, key: key as string, value: built.value };
           facts = { kind: 'set', parent: parentMap, key: key as string, installed: built.value };

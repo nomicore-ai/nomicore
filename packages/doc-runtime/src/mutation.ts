@@ -41,13 +41,21 @@
  * issue #482 审计裁决 R-6/R-7/R-12/R-13：换根导航按剩余路径容许性偏好匹配成员
  * （`probeUnion` 非抛出探测）；无匹配 / 无容许匹配 = `UnionViewMismatchError` → 领域
  * 拒绝零写入（E204 保留给两树分歧）。
+ *
+ * issue #486 D1/D3：`navigateLive` 行为逐字不变（收敛为私有 `navigateSteps(…, true)`）；
+ * 新增 @internal `navigateLiveForSet`（末步不做终点视角匹配、**不读终点旧值**——ADR-0007
+ * #237 条款 4(iii)）替换 union 分支 set 的 `targetNav`，仅做写入位可容许性核——构造节点
+ * 改由 `resolveBuildSite`（`detached-build.ts`）独立产出，解锁导航与构造节点解耦。
+ * 本文件**不消费值树**（值树消费只在 detached-build.ts 的构造位；ROOT 起点经
+ * `rootBuildSite` 守卫，SA8 B4——导航位保持结构树-only）。`prepareCommit` 非根死分支仅做
+ * 最小可编译修订。
  */
 import * as Y from 'yjs';
 import type { BoundaryMutationPayload, DerivedSchema, MutationBoundaryPlan, StructureNode, ValidateResult } from '@nomicore/vfsl';
 import { applyMutationAtBoundary, planMutationBoundary, validateLogicalSnapshot } from '@nomicore/vfsl';
 import { extractYjsSnapshot, walk } from './extract.js';
 import { assertOutermostTransactionContext } from './tx-guard.js';
-import { buildDetachedValue, buildTopEntries } from './detached-build.js';
+import { buildDetachedValue, buildTopEntries, elementBuildSite, resolveBuildSite, rootBuildSite } from './detached-build.js';
 import { verifyInstall, verifySnapshotIntact, verifyPrepared } from './install-verify.js';
 import type { VerifyPlan } from './install-verify.js';
 import { carrierOf } from './carrier.js';
@@ -447,11 +455,15 @@ function prepareCommit(
     }
     const logicalTarget = navigate(proposed, mutation.path);
     if (logicalTarget.kind === 'issue') return logicalTarget;
-    const node = resolveNode(target.node, target.live, logicalTarget.value, resolve);
+    // issue #486 K5/§7.8：构造位由 S6 proposed 边界值驱动（起点 = builder 同款 ROOT 别名
+    // 守卫 `rootBuildSite`——本文件不直接读值树）；分支不可达（`set([])` 之外一律路由
+    // `prepareLocalMutation`），与 D1 一致。
+    const site = resolveBuildSite(derived, rootBuildSite(derived), mutation.path, proposed);
+    const node = resolve(site.node);
     if (node.kind !== 'array') throw new DerivedInvariantError('array mutation 目标结构节点非 array');
     const values: unknown[] = [];
     for (let i = 0; i < mutation.values.length; i++) {
-      const built = buildDetachedValue(derived, node.element, mutation.values[i], [...mutation.path, mutation.index + i]);
+      const built = buildDetachedValue(derived, elementBuildSite(site), mutation.values[i], [...mutation.path, mutation.index + i]);
       if (built.kind === 'issue') return built;
       values.push(built.value);
     }
@@ -470,10 +482,10 @@ function prepareCommit(
   if (mutation.op === 'delete') {
     return { kind: 'ok', commit: { kind: 'delete', parent: parent.live as Y.Map<unknown>, key } };
   }
-  const parentLogical = navigate(current, parentPath);
-  if (parentLogical.kind === 'issue') return parentLogical;
-  const targetNode = childNodeOf(parent.node, key, parent.live, parentLogical.value, resolve);
-  const built = buildDetachedValue(derived, targetNode, mutation.value, mutation.path);
+  // issue #486 K5/§7.8：构造节点由构造位产出（不取自导航结果；起点经 `rootBuildSite`）。
+  // 本分支不可达（非 `set([])` 一律走 `prepareLocalMutation`），行为保持与 D1 一致。
+  const site = resolveBuildSite(derived, rootBuildSite(derived), mutation.path, proposed);
+  const built = buildDetachedValue(derived, site, mutation.value, mutation.path);
   if (built.kind === 'issue') return built;
   return { kind: 'ok', commit: { kind: 'set', parent: parent.live as Y.Map<unknown>, key, value: built.value } };
 }
@@ -510,6 +522,11 @@ function commitPrepared(commit: PreparedCommit): void {
  * 边界）时传入边界 live 与边界结构节点/逻辑值（算法零改动，logical 输入改为边界
  * 提取值的对应下钻）。载体/两树不一致抛 DerivedInvariantError（E204 面），由调用方
  * 顶层 catch 按管线位置分类。
+ *
+ * issue #486 K6/OQ-3：循环体收敛为私有 `navigateSteps(…, readTerminal)`——本函数以
+ * `readTerminal=true` 调用，签名与行为逐字不变（R-6/R-7/R-14 语义、文案、path 与抛出点
+ * 全部沿用）；`navigateLiveForSet`（`readTerminal=false`）只服务 union 分支 set 目标的
+ * 写入位可容许性核（末步不读终点旧值，ADR-0007 #237 条款 4(iii)）。
  */
 export function navigateLive(
   rootMap: Y.Map<unknown>,
@@ -517,6 +534,38 @@ export function navigateLive(
   logicalRoot: unknown,
   path: Path,
   resolve: (node: StructureNode) => StructureNode,
+): LiveStep {
+  return navigateSteps(rootMap, rootNode, logicalRoot, path, resolve, true);
+}
+
+/**
+ * @internal issue #486 D3(a)/(b)：set 终点的「写入位可容许性核」——逐步 `resolveNode`
+ * （含 hint：R-6/R-7/R-14 语义、文案、path 与 `navigateLive` 逐字一致）与逐跳载体检查
+ * 不变；最后一步不执行 `parentLive.get(seg)`、不做终点视角匹配（set 目标位旧值不读——
+ * ADR-0007 #237 条款 4(iii)）；仅返回终段**结构节点** `{ node }`（`navigateSteps` 在
+ * `readTerminal=false` 下的 `live` 是末步**未推进**的父位载体，语义与本 seam 无关，故不返回），
+ * 且**不用于构造**（构造节点由 `resolveBuildSite` 独立产出）。不经 index.ts 导出。
+ */
+export function navigateLiveForSet(
+  rootMap: Y.Map<unknown>,
+  rootNode: StructureNode,
+  logicalRoot: unknown,
+  path: Path,
+  resolve: (node: StructureNode) => StructureNode,
+): { node: StructureNode } {
+  const step = navigateSteps(rootMap, rootNode, logicalRoot, path, resolve, false);
+  return { node: step.node };
+}
+
+/** 换根导航共享循环体（issue #486 K6）：`readTerminal=true` = HEAD `navigateLive` 语义；
+ *  `false` = set 终点跳过旧值读取（仅保留 hint 可容许性核与终段结构节点下钻）。 */
+function navigateSteps(
+  rootMap: Y.Map<unknown>,
+  rootNode: StructureNode,
+  logicalRoot: unknown,
+  path: Path,
+  resolve: (node: StructureNode) => StructureNode,
+  readTerminal: boolean,
 ): LiveStep {
   let live: unknown = rootMap;
   let logical: unknown = logicalRoot;
@@ -527,14 +576,19 @@ export function navigateLive(
     // 剩余路径」偏好成员（覆盖字符串段 / 数值段步入 union 数组 / 更深消歧）；终点解析不传
     // hint（整值 set 构造节点沿 HEAD 语义，R-8 / T1）
     const resolved = resolveNode(node, live, logical, resolve, path.slice(i));
+    // issue #486 K6：set 终点（readTerminal=false 的最后一步）不读旧值——`node` 仍经
+    // `childNodeOf` 下钻（终段结构节点），可容许性核在上一句 `resolveNode(…, hint)` 已完成。
+    const readStep = readTerminal || i !== path.length - 1;
     if (resolved.kind === 'map') {
       if (carrierOf(live) !== 'Y.Map' || typeof seg !== 'string') {
         throw new DerivedInvariantError('validated map path 与 live Y.Map 载体不一致');
       }
       const parentLive = live;
       const parentLogical = logical;
-      live = (parentLive as Y.Map<unknown>).get(seg);
-      logical = plainObjectOf(parentLogical)?.[seg];
+      if (readStep) {
+        live = (parentLive as Y.Map<unknown>).get(seg);
+        logical = plainObjectOf(parentLogical)?.[seg];
+      }
       node = childNodeOf(resolved, seg, parentLive, parentLogical, resolve);
       continue;
     }
@@ -542,14 +596,18 @@ export function navigateLive(
       if (carrierOf(live) !== 'Y.Array' || !strictNonNegativeInteger(seg)) {
         throw new DerivedInvariantError('validated array path 与 live Y.Array 载体不一致');
       }
-      live = (live as Y.Array<unknown>).get(seg);
-      logical = Array.isArray(logical) ? logical[seg] : undefined;
+      if (readStep) {
+        live = (live as Y.Array<unknown>).get(seg);
+        logical = Array.isArray(logical) ? logical[seg] : undefined;
+      }
       node = resolved.element;
       continue;
     }
     throw new DerivedInvariantError('validated path 穿越不可下钻结构终态');
   }
-  return { live, node: resolveNode(node, live, logical, resolve) };
+  return readTerminal
+    ? { live, node: resolveNode(node, live, logical, resolve) }
+    : { live, node };
 }
 
 /** issue #482 审计裁决 R-7：换根导航在 union 位找不到「视角 = 边界逻辑值」（给定 hint 时还须

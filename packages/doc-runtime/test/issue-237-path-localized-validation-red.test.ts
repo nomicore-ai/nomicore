@@ -36,12 +36,22 @@
  * packages/vfsl/src/validate-patch.ts 家族批量接缝；vfsl 保持无 Yjs 依赖）→ 单
  * guarded transaction 最小 edit → 边界级提交后一致性验证；schema 语义要求更大
  * 上下文时允许安全退化到更高边界直至 ROOT；不建 committed-baseline 状态机。
+ *
+ * issue #486 A-6 扩容（AC5；设计 §12.3）：维度 2「成功面载体拓扑符合按值合法成员」
+ * 对**全部成功用例**启用（既有 40 条 + #486 新 14 条；整 ROOT，OQ-14）——
+ * `expectCarrierTopology(derived, doc, mirrored.value)`（`issue-486-carrier-topology-helper.ts`）
+ * 双树伴走结构树/值树，union 位按「声明序首个 `valueLegal` 成员」（D4）解析，并在每个
+ * union 位强制 P1（D2 parity：`legalCount > 0`）。既有 40 条语义、既有断言与
+ * A-1…A-5/A-7 零改动；失败分支（0 update）不进入 helper。
+ * #486 新 14 条单 mutation 场景：(A)/(B1)/(C1)/(C1′)/(D-`[]`)/(D-`[{}]`)/(E1)/(E2)/(E3)/
+ * D4-a/D4-b/(F)/(F-bypass)/(OQ-5)——修复前 HEAD 红（F7/E205/错误载体，仅 (F-bypass) 绿锁）。
  */
 import { describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import type { DerivedSchema } from '@nomicore/vfsl';
 import { evaluate, parseVfsl, validateLogicalSnapshot } from '@nomicore/vfsl';
 import { applyValidatedMutation, extractYjsSnapshot, materializeRoot } from '../src/index.js';
+import { expectCarrierTopology } from './issue-486-carrier-topology-helper.js';
 
 /** 完整 ROOT 热路径 seam 计数器（vi.hoisted——mock factory 提升期即可用）。 */
 const counters = vi.hoisted(() => ({
@@ -146,6 +156,37 @@ type ROOT = YMap<{ part: Part }>;
 function root482Content(content: unknown): unknown {
   return { messages: { m1: { seq: 1, content } } };
 }
+
+// —— issue #486 A-6 扩容 fixture（设计 §12.2 固定文本；声明序固定、OQ-10 不互换）——
+// (A) 同键异载体 union（b: YMap 在前、a: leaf 在后）
+const TEXT_486_A = `type Content = { kind: "b"; v?: YMap<{ q: number }> } | { kind: "a"; v?: string };
+type ROOT = { content: Content };`;
+// (B) ROOT union + 成员内同键异载体 Content union
+const TEXT_486_B = `type Content = { kind: "x"; v: string } | { kind: "y"; v: YMap<{ q: number }> };
+type ROOT = { a: { inner: Content } } | { b: number };`;
+// (C) 三成员同键异载体 union（首成员只声明 w；值合法成员 = 第三）
+const TEXT_486_C = `type M = { kind: "b"; w?: number } | { kind: "b"; v?: string } | { kind: "b"; v?: YMap<{ q: number }> };
+type ROOT = { content: M };`;
+// (C1′) 两成员同键异载体 union（预存在 R-11 家族，OQ-15）
+const TEXT_486_C2 = `type M = { kind: "b"; v?: string } | { kind: "b"; v?: YMap<{ q: number }> };
+type ROOT = { content: M };`;
+// (D) union 数组目标（{x?}[] 在前、值合法成员 {y?}[]）
+const TEXT_486_D = `type ROOT = { items: { x?: number }[] | { y?: number }[] };`;
+// (E1)/(E2) 同键异载体 Content union
+const TEXT_486_E = `type Content = { kind: "x"; v: string } | { kind: "y"; v: YMap<{ q: number }> };
+type ROOT = { content: Content };`;
+// (E3) ROOT 自身为 union（rootEntries 路径，OQ-4）
+const TEXT_486_E3 = `type ROOT = { content: { kind: "x"; v: string } } | { content: { kind: "y"; v: YMap<{ q: number }> } };`;
+// D4 tie-break（声明序首个值合法成员 = unknown 叶 / YMap）
+const TEXT_486_D4A = `type U = { kind: "a"; v?: YMap<{ q: number }> } | { kind: "b"; v?: unknown } | { kind: "b"; v?: YMap<{ q: number }> };
+type ROOT = { u: U };`;
+const TEXT_486_D4B = `type U = { kind: "a"; v?: string } | { kind: "b"; v?: YMap<{ q: number }> } | { kind: "b"; v?: unknown };
+type ROOT = { u: U };`;
+// (OQ-5) 父位 union 导航视角成员（EnrichmentA 缺 tag）≠ 值合法成员（EnrichmentB）
+const TEXT_486_OQ5 = `type EnrichmentA = { status: "done"; at: number };
+type EnrichmentB = { status: "done"; at: number; tag: string };
+type Content = { kind: "image"; mediaId: string; enrichment?: EnrichmentA } | { kind: "image"; mediaId: string; enrichment?: EnrichmentB };
+type ROOT = { content: Content };`;
 
 function derivedOf(text: string): DerivedSchema {
   const parsed = parseVfsl(text);
@@ -545,6 +586,34 @@ describe('A-6【绿锁定 / #482 增补】行为等价（ADR-0007 明文前置�
     { name: '#482 全可选兄弟成员同视角歧义 set 另一成员 optional 字段（HEAD E204；审计裁决 R-6）', text: 'type ROOT = { content: { kind: "a"; x?: string } | { kind: "b"; y?: string } };', seed: { content: { kind: 'b' } }, mutation: { op: 'set', path: ['content', 'y'], value: 'v' } },
     { name: '#482 嵌套 union ref 成员（Content = Inner | C，Inner = A | B）set C 成员字段（HEAD E204 递归内提前抛出；审计裁决 R-12）', text: 'type Inner = { kind: "a"; x?: string } | { kind: "b"; y?: string };\ntype Content = Inner | { kind: "c"; z: string };\ntype ROOT = { content: Content };', seed: { content: { kind: 'c', z: 'v' } }, mutation: { op: 'set', path: ['content', 'z'], value: 'w' } },
     { name: '#482 数值段步入 union 数组、元素全可选同视角歧义 set u.0.y（HEAD E204；审计裁决 R-13）', text: 'type ROOT = { u: { x?: number }[] | { y?: number }[] };', seed: { u: [{}] }, mutation: { op: 'set', path: ['u', 0, 'y'], value: 1 } },
+    // —— issue #486 A-6 增补（AC5 / 设计 §12.2–§12.3；单 mutation；成功分支自动获得
+    //    决策等价 + 1 update + snapshot 等价 + 维度 2 载体拓扑 + P1）——
+    // (A) union 终段字段 set：值合法成员 a 的 v:string（HEAD F7 误拒）
+    { name: '#486 (A) union 终段字段 set（值合法成员 a 的 v:string；HEAD F7）', text: TEXT_486_A, seed: { content: { kind: 'a' } }, mutation: { op: 'set', path: ['content', 'v'], value: 'hello' } },
+    // (B1) union 成员内整值替换：值合法成员 y 的 v:YMap（HEAD plain 载体）
+    { name: '#486 (B1) union 成员内整值替换（值合法成员 y 的 v:YMap；HEAD plain）', text: TEXT_486_B, seed: { a: { inner: { kind: 'x', v: 's' } } }, mutation: { op: 'set', path: ['a', 'inner'], value: { kind: 'y', v: { q: 1 } } } },
+    // (C1) 三成员同键异载体 union 终段字段 set（值合法成员 = 第三；HEAD plain）
+    { name: '#486 (C1) 同键异载体 union 终段字段 set（值合法成员第三；HEAD plain）', text: TEXT_486_C, seed: { content: { kind: 'b' } }, mutation: { op: 'set', path: ['content', 'v'], value: { q: 1 } } },
+    // (C1′) 两成员形态（预存在 R-11 家族，OQ-15）
+    { name: '#486 (C1′) 两成员同键异载体 union 终段字段 set（HEAD plain）', text: TEXT_486_C2, seed: { content: { kind: 'b' } }, mutation: { op: 'set', path: ['content', 'v'], value: { q: 1 } } },
+    // (D) union 数组目标 insert（live [] / [{}] 两形态；HEAD F7）
+    { name: '#486 (D) union 数组目标 insert（live []；HEAD F7）', text: TEXT_486_D, seed: { items: [] }, mutation: { op: 'array-insert', path: ['items'], index: 0, values: [{ y: 2 }] } },
+    { name: '#486 (D) union 数组目标 insert（live [{}]；HEAD F7）', text: TEXT_486_D, seed: { items: [{}] }, mutation: { op: 'array-insert', path: ['items'], index: 0, values: [{ y: 2 }] } },
+    // (E1) kind=target 整体 set union 目标位（HEAD plain）
+    { name: '#486 (E1) kind=target 整体 set union 目标位（HEAD plain）', text: TEXT_486_E, seed: { content: { kind: 'x', v: 's' } }, mutation: { op: 'set', path: ['content'], value: { kind: 'y', v: { q: 1 } } } },
+    // (E2) set([]) 全量重装（HEAD plain）
+    { name: '#486 (E2) set([]) 全量重装（HEAD plain）', text: TEXT_486_E, seed: { content: { kind: 'x', v: 's' } }, mutation: { op: 'set', path: [], value: { content: { kind: 'y', v: { q: 1 } } } } },
+    // (E3) ROOT 自身为 union 的 set([])（rootEntries 路径；HEAD plain）
+    { name: '#486 (E3) ROOT 自身为 union 的 set([])（rootEntries；HEAD plain）', text: TEXT_486_E3, seed: { content: { kind: 'x', v: 's' } }, mutation: { op: 'set', path: [], value: { content: { kind: 'y', v: { q: 1 } } } } },
+    // D4 tie-break：声明序首个值合法成员（HEAD 载体相反）
+    { name: '#486 D4-a 声明序首个值合法成员 = unknown 叶（HEAD Y.Map）', text: TEXT_486_D4A, seed: { u: { kind: 'b' } }, mutation: { op: 'set', path: ['u', 'v'], value: { q: 1 } } },
+    { name: '#486 D4-b 声明序首个值合法成员 = YMap（HEAD plain）', text: TEXT_486_D4B, seed: { u: { kind: 'b' } }, mutation: { op: 'set', path: ['u', 'v'], value: { q: 1 } } },
+    // (F) 缺席 optional union 字段 set（HEAD E205）
+    { name: '#486 (F) 缺席 optional union 字段 set（HEAD E205）', text: TEXT_482_CONTENT, seed: root482Content({ kind: 'image', mediaId: 'x' }), mutation: { op: 'set', path: ['messages', 'm1', 'content', 'enrichment'], value: { status: 'done', at: 1 } } },
+    // (F-bypass) 整体 content set（零翻转绿锁；HEAD 已绿）
+    { name: '#486 (F-bypass) 整体 content set（零翻转绿锁）', text: TEXT_482_CONTENT, seed: root482Content({ kind: 'image', mediaId: 'x' }), mutation: { op: 'set', path: ['messages', 'm1', 'content'], value: { kind: 'image', mediaId: 'x', enrichment: { status: 'done', at: 1 } } } },
+    // (OQ-5) 父位 union 视角成员 ≠ 值合法成员（EnrichmentB 的 tag；HEAD F7）
+    { name: '#486 (OQ-5) 父位 union 视角成员≠值合法成员（EnrichmentB tag；HEAD F7）', text: TEXT_486_OQ5, seed: { content: { kind: 'image', mediaId: 'x' } }, mutation: { op: 'set', path: ['content', 'enrichment'], value: { status: 'done', at: 1, tag: 't' } } },
   ];
 
   for (const c of CASES) {
@@ -572,6 +641,11 @@ describe('A-6【绿锁定 / #482 增补】行为等价（ADR-0007 明文前置�
         expect(after.ok).toBe(true);
         if (after.ok && mirrored.kind === 'ok') {
           expect(after.snapshot).toEqual(mirrored.value);
+        }
+        // 维度 2（issue #486 / AC5 / 设计 §12.3）：成功面载体拓扑必须符合按值合法成员
+        // （整 ROOT 双树伴走 + 每个 union 位 P1 `legalCount > 0`；失败面不进入 helper）。
+        if (mirrored.kind === 'ok') {
+          expectCarrierTopology(derived, doc, mirrored.value);
         }
       } else {
         // 失败面等价：零写入、零 update 事件（失败判定先于任何 live 写——禁 undo）
