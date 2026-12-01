@@ -60,6 +60,44 @@ evidence.
 | 10 | mabf-sa9 | standards-review | 0 | sa-bdc06010-8703-467b-ba72-bd0ad4107d81 | wiki/raw/task_issue-486_sa9_standards_review.md | reviewGroup `rg-486-delivery-iter0` — final standards review of committed HEAD `17b3237` vs base `c3ea497`: repo/engineering standards, `packages/doc-runtime/AGENTS.md` contract, test discipline (no skip/only/todo/fails, helper not collected, no internal imports), scope closure and zero-diff set, commit hygiene, version bump, D6 write-back comment quality, deviation consistency with registration comment `7314137827` |
 | 11 | mabf-sa10 | spec-review | 0 | sa-6fc92533-75bb-4941-9803-c5fdeb6388f5 | wiki/raw/task_issue-486_sa10_spec_review.md | reviewGroup `rg-486-delivery-iter0` — final spec review of committed HEAD `17b3237`: all nine #486 AC bullets, contract K1–K14/N1–N5/G1–G3/P1–P2 case by case (no silent narrowing), design K1–K9 and its AC→evidence matrix not overstated, ADR-0007 #237 clause 4(iii)/1/2/7 + ADR-0003 + ADR-0033/0034 conformance, scope honesty vs registration comment `7314137827` |
 | 12 | mabf-sa3 | implementation | 2 | sa-5a775ade-b597-4d00-8dea-f14ba1926c16 | wiki/raw/task_issue-486_sa3_impl.md (iter 2 section) | Remediation on top of commit `17b3237` (no amend): close SA9 m1 (design pseudocode → `{ node: step.node }`), m2 (`(plain,union)` acceptance vs docblock — narrow or document), m3 (fallback `continue` → `memberSite`/sentinel so sparse hand-built derivations can't degrade to a non-sentinel `TypeError`), m4 (header "六个调用方零 diff" → six call expressions), m5 (shipped record §4.3 pseudocode vs §4.4/R2.5), SA10 m1 (per-case proposed full-oracle assertion), m2 (P2 path strength to the contract's `payloadPath` prefix), m3 (cost wording narrowed). Full gate set re-run |
+| 13 | mabf-sa8 | conflict-gate | 1 | sa-33866cfb-ce4d-4aa3-aa59-921499c29b74 | wiki/raw/task_issue-486_conflict_report.md + _relevant_decisions.md (rev) | **Final-diff implementation conflict recheck required by its own binding B14** (closes SA9-M1): re-discharge (a)–(h) against `c3ea497..c20a36e`, rule explicitly on the post-review failure-semantics changes (`memberSite` sentinel replacing fallback `continue` skips — new E204 entries for sparse hand-built derivations; `normalizeSite` union fold narrowed to structural `leaf` so `(plain,union)` now throws; `navigateLiveForSet` `{ node: step.node }`), confirm the doc cost-model narrowing and §4.3 historical marking, refresh the B14 disposition, and state truthfully whether `c20a36e` is cleared for delivery |
+| 14 | mabf-sa9 | standards-review | 1 | sa-5c600e33-4e55-458b-956d-9eff679284ee | wiki/raw/task_issue-486_sa9_standards_review.md (iter 1) | reviewGroup `rg-486-delivery-iter1` — fresh standards review of `c3ea497..c20a36e`: verify SA9-M1 closure is genuine (SA8 gated the **final** production diff and refreshed B14), verify m1–m5 closure in the delivered diff, fresh scrutiny of the new production delta `17b3237..c20a36e` (`normalizeSite` union-fold narrowing, `memberSite` sentinel replacing fallback skips) for new fatal classes or mis-classification of legal-baseline writes, plus the full standards/scope/hygiene re-check |
+| 15 | mabf-sa10 | spec-review | 1 | sa-46428385-d6e2-42e6-8520-6082f367f3b7 | wiki/raw/task_issue-486_sa10_spec_review.md (iter 1) | reviewGroup `rg-486-delivery-iter1` — fresh spec review of `c3ea497..c20a36e`: all nine AC bullets, contract K/N/G/P fidelity after the iteration-2 test edits (no silent narrowing, no new overstatement), design K1–K9 and the AC→evidence matrix, ADR-0007 #237 clause 4(iii)/1/2/7 with the narrowed cost wording, ADR-0003/0033/0034, and scope honesty vs registration comment `7314137827` |
+
+## SA8 final-diff conflict recheck (iteration 1) — `sa-33866cfb-ce4d-4aa3-aa59-921499c29b74`
+
+- **verdict `clear`**, `requiresConflictRecheck: false`, and the artifact states explicitly that **`c20a36e` 已放行交付**
+  (released for delivery). It re-reviewed the whole final diff rather than reusing the iteration-0 conclusion,
+  because SA3 iterations 1 (`17b3237`) and 2 (`c20a36e`) changed production paths after the earlier gate.
+- **SA9-M1 is closed by evidence**, exactly as SA9 itself prescribed ("a no-conflict result would close this
+  finding without changing code"): the delivered production paths are now byte-identical to the diff SA8 gated,
+  and the B14 disposition is refreshed in `_conflict_report.md` §10 / `_relevant_decisions.md` §五.
+- It also ruled on the post-review failure-semantics changes: the `(plain,union)` narrowing and the `memberSite`
+  sentinel in both fallback loops add no reachable E204 entry on legal derivations, `DerivedInvariantError`
+  placement and the existing throw channels are unchanged, and the doc cost-model narrowing is consistent with
+  ADR-0007 clause 7.
+- **Routing**: a fresh SA9∥SA10 group is required because the first delivery group ended in a reject and both the
+  delivered content and the evidence set changed. `rg-486-delivery-iter1` was dispatched over `c3ea497..c20a36e`;
+  neither member is bound by its predecessor's verdict.
+
+## Remediation and second delivery commit
+
+- **Local commit `c20a36edaa1d762fe364e3a7a044ae68a35a7c42`** — 8 paths: `detached-build.ts`, the contract test file,
+  the shipped design record, the design artifact, the SA3 report, the dispatch log and the two delivery-review
+  artifacts. `git diff --cached --check` exit 0 on the first attempt; worktree clean after the commit.
+- SA3 iteration 2 closed all eight reviewer-specified items and reported the gate set again: contract **25/25**
+  exit 0 · A-6 **69/69** exit 0 · doc-runtime **44 files / 994 tests** passed with `Type Errors no errors`
+  (the 4 `Unhandled Source Error` entries are base-identical, proven on a **read-only** `git archive c3ea497`
+  copy — the `git stash` method from iteration 0 was deliberately not repeated) · zero-flip + connected-surface
+  **21 files / 312 tests** · root `typecheck` exit 0 (0 `error TS`) · root `pnpm test` **496 files / 6123
+  tests** exit 0 · `git diff --check` clean · zero-diff set clean over tracked+untracked · no
+  `skip`/`only`/`todo`/`it.fails` · **zero-flip locks unchanged**.
+- SA3 chose the *code-narrowing* remedy for SA9-m2 (`(plain,union)` → `DerivedInvariantError`) rather than
+  documenting a wider defensive posture, reasoning that the docblock/design closed list was the contract and the
+  reverse option would publicly widen an `evaluate`-unreachable acceptance domain.
+- Base re-resolved after the commit: Issue `## Parent` → PR #485 still `OPEN` at `c3ea4977…`; `git fetch` of
+  `spec/483-doc-runtime-payload-driven-union-build` returned the same OID ⇒ base unchanged, **no rebase needed**.
+  `mabf_runner_refresh_workspace_head` → Host identity `c20a36e`; inspect confirmed the same.
 
 ## Delivery review group `rg-486-delivery-iter0` — split verdict, routed
 

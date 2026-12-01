@@ -1,20 +1,20 @@
-# 相关决议（Relevant Decisions）— issue #486（**实现轮冲突复审配套**；原位更新）
+# 相关决议（Relevant Decisions）— issue #486（**实现轮冲突复审 · 终局 diff 复查配套**；原位更新）
 
-> SA8（mabf-sa8）产出。当前轮：dispatch `sa-fdc4f96f-4451-4e39-aace-25f16873aae1`（role `mabf-sa8`，phase `conflict-gate`，iteration 0）——**被审对象：implementation**（worktree 未提交变更集：`git diff` 9 文件 + 2 untracked 测试；对照 `task_issue-486_sa3_impl.md`）。
-> 前轮：dispatch `sa-887aae47-cfbd-43ce-92bf-f40008e9553d`（设计后门禁；verdict `clear`、`requiresConflictRecheck: true`，登记 §10 (a)–(h) 实现轮核对）。本轮逐项闭合 (a)–(h) 并裁决 SA3 偏差 D-1。
-> **当前 verdict：`clear`，`requiresConflictRecheck: false`**（冲突报告 §9 / §10）。
-> 只摘录与绑定，不重写原义。§一–§三 行号 = 决策文本行号（不变）；§四 行号 = **HEAD `c3ea4977ab5e05c7a501d36a794870a6ff7edebd`** 基线（设计后门禁亲证），§四-bis = 实现轮 working-tree 行锚。
-> 冲突报告：`wiki/raw/task_issue-486_conflict_report.md`（verdict / (a)–(h) 处置表 / D-1 裁决 / 冻结面实际 diff）。两文件为同一轮一致结论。
-> **Issue #486 comments = 0**（SA6 / SA1 / SA3 三方实读；本 dispatch 明示）⇒ 无可映射的 Owner 评论反馈；本轮不创建任何 override。
+> SA8（mabf-sa8）产出。当前轮：dispatch `sa-33866cfb-ce4d-4aa3-aa59-921499c29b74`（role `mabf-sa8`，phase `conflict-gate`，iteration 1）——**被审对象：implementation — 已提交交付 diff `c3ea4977ab5e05c7a501d36a794870a6ff7edebd..c20a36edaa1d762fe364e3a7a044ae68a35a7c42`**（两 commit `17b3237` + `c20a36e`）+ HEAD 文件内容；触发 = 前轮绑定 **B14**（门禁后生产改动重启实现轮复查；SA9-M1 登记该流程门缺口）。
+> 前轮：dispatch `sa-fdc4f96f…`（实现轮 iteration 0，verdict `clear`、`requiresConflictRecheck: false`，对象 = SA3 iteration 0 工作树）；再前轮 `sa-887aae47…`（设计后门禁）。本轮按 B14 对最终 diff **全量重审**并逐条裁决门禁后改动 N-1…N-5。
+> **当前 verdict：`clear`，`requiresConflictRecheck: false`（交付轮）；`c20a36e` 已放行交付**（冲突报告 §9 / §10）。
+> 只摘录与绑定，不重写原义。§一–§三 行号 = 决策文本行号（不变）；§四 行号 = **base `c3ea4977ab5e05c7a501d36a794870a6ff7edebd`**（实现前基线），§四-bis = **交付 HEAD `c20a36e`** 行锚，§四-ter = 门禁后增量行锚。
+> 冲突报告：`wiki/raw/task_issue-486_conflict_report.md`（verdict / (a)–(h) 终局处置表 / N-1…N-5 裁决 / D-1 / 冻结面实际 diff / B14 刷新处置）。两文件为同一轮一致结论。
+> **Issue #486 comments = 1**：本轮 `gh api` 实读 `7314137827`（`updated_at 2026-12-01T14:22:10Z`，MEMBER）= Controller「MABF 交付登记」（R-batch / R-legacy / R-dead / R-absent-intermediate / R-ctx + AC2 口径 + #485 指针转达 + D-1）⇒ **非 Owner 决策覆盖、无 Owner 反馈**；本轮不创建任何 override。
 
 ## 任务标识
 
 - 任务：Issue #486（bug）— doc-runtime union 路径构造节点改由 payload 值驱动（#483 (A)–(F)：同键异载体 F7 误拒 / 错误载体提交 / absent optional E205）
-- 被审对象：**implementation** — SA3 变更集（§3.1 修改 9：`detached-build.ts` / `mutation.ts` / `mutation-local.ts` / `extract.ts`（注释）/ `carrier.ts`（注释）/ `materialize.ts`（注释）/ `package.json` / A-6 测试 / materialize 设计记录；§3.2 新建 2：契约测试 + 载体拓扑 helper）+ `task_issue-486_sa3_impl.md`
-- 上游输入：Host 简报 `wiki/raw/task_issue-486.md`（#486 正文 AC 九条）；owner 裁决基线 `wiki/raw/task_issue-483_design_baseline.md`（D1–D6）；SA6 契约；设计 iteration 1 `task_issue-486_design.md`（§7 / §11 ALLOW·DENY / §12.4 门 8·8b / §13.3）；SA2 review（m1–m7 MINOR）；前轮 SA8 产物
-- Worktree `/home/wangjian/nomicore-fix-issue-486`，branch `mabf/issue-486`，HEAD `c3ea4977…`（== 父 PR #485 head；#482 交付 `a8c51f5` / `@nomicore/doc-runtime` 0.3.1 在祖先链）
-- 冲突基准：`docs/adr/` 全集 35 文件（0001–0036，无 0031）状态行核对：全部「已接受」；0007 仅 Runtime/open/read 条款由 0008 部分取代（与本票相关条款 1/2/4/5/6/7 不在被取代范围）；0003「取代同号联合表示单项草稿」为草案取代、非 ADR；**无整篇 superseded**。另：根 `CONTEXT.md`、`docs/vfsl/**`、`docs/protocols/**`、`docs/integration/**`、模块 `AGENTS.md`（doc-runtime / vfsl / namespace-runtime）、`docs/AGENTS.md`；经 ADR-0007 L114 纳入引用的 `wiki/raw/task_237_design.md` §7.3 错误分类表。
-- 工作区事实（本轮亲证）：`git status --porcelain --untracked-files=all` = 9 tracked 修改 + 2 untracked 测试 + 8 untracked 流水线产物；与 SA3 §3 清单逐路径一致、无 ALLOW 外路径；零 diff 集 Z（§五 B11）在 working tree 上 tracked + untracked 均 **0 行**。
+- 被审对象：**implementation（终局 diff）** — 22 文件：生产 6 src（`detached-build.ts` / `mutation.ts` / `mutation-local.ts` / `extract.ts`（注释）/ `carrier.ts`（注释）/ `materialize.ts`（注释））+ `package.json` + 3 测试（A-6 +14 / 契约 25 / helper）+ materialize 设计记录 + 11 个 `wiki/raw/task_issue-486*.md` 流水线产物
+- 上游输入：Host 简报 `wiki/raw/task_issue-486.md`（#486 正文 AC 九条）；owner 裁决基线 `wiki/raw/task_issue-483_design_baseline.md`（D1–D6）；SA6 契约；设计（803 行，含 iteration 1/2 修订）；SA2 review；SA4 review（m1–m6）；SA9 standards review（SA9-M1 MAJOR + m1–m5）；SA10 spec review（m1–m3）；SA3 实现报告 iteration 0/1/2；前两轮 SA8 产物
+- Worktree `/home/wangjian/nomicore-fix-issue-486`，branch `mabf/issue-486`，HEAD `c20a36e…`（== 交付 commit；base = 父 PR #485 head `c3ea497`；#482 交付 `a8c51f5` / `@nomicore/doc-runtime` 0.3.1 在祖先链）
+- 冲突基准：`docs/adr/` 全集 35 文件（0001–0036，无 0031）状态行核对：全部「已接受」；0007 仅 Runtime/open/read 条款由 0008 部分取代（与本票相关条款 1/2/4/5/6/7 不在被取代范围）；0003「取代同号联合表示单项草稿」为草案取代、非 ADR；**无整篇 superseded**。另：根 `CONTEXT.md`、`docs/vfsl/**`、`docs/protocols/**`、`docs/integration/**`、模块 `AGENTS.md`（doc-runtime / vfsl / namespace-runtime）、`docs/AGENTS.md`；经 ADR-0007 L114 纳入引用的 `wiki/raw/task_237_design.md` §7.3 错误分类表。**时效**：`git diff --name-only c3ea497..c20a36e -- docs CONTEXT.md` → 0 行。
+- 工作区事实（本轮亲证）：HEAD = `c20a36e`；`git diff HEAD -- packages/doc-runtime/{src,test} packages/doc-runtime/package.json` → **空**（交付生产 / 测试路径与工作树逐字节相同）；`git status --porcelain --untracked-files=all` 仅 ` M wiki/raw/task_issue-486_dispatch.md`（Controller 派发日志，非生产）；无 untracked / staged / stash；零 diff 集 Z（§五 B11）在 `c3ea497..c20a36e` 与工作树 tracked + untracked 均 **0 行**。
 
 ## 一、决策集摘录（规范权威）
 
@@ -84,7 +84,7 @@
 - `packages/vfsl/AGENTS.md` Boundaries：**保持 carrier 结构与值语义分离，不得加入 Yjs 运行时关注点**；公共 API 只经 `src/index.ts`；两树分歧属 trusted-domain 畸形 → `InternalError`（ADR-0016 先例）。
 - 对本任务：`packages/vfsl/**` 零 diff；值合法性判定**委托** vfsl 公共接缝（doc-runtime 不重写值语义解释器）⇒ 分层保持。
 
-## 二、Owner 权威输入（#486 正文 AC + 基线 D1–D6；零评论）
+## 二、Owner 权威输入（#486 正文 AC + 基线 D1–D6；无 Owner 评论）
 
 | 编号 | 内容 | 位置 | 性质 |
 |---|---|---|---|
@@ -122,9 +122,9 @@
 - #482 设计 L524（被否方案表）：「让**提取器**读值树按值选成员——违反 D10 两树正交纪律与 ADR-0007 分层（结构树提取器不得消费值语义）；且重做 validate」。⇒ 否决对象 = 提取器；本票 `extract.ts` 仅注释、`walk`/`walkUnion` 零行为变化 ⇒ 不触该否决。
 - 提取设计记录 D10（`task_doc-runtime-extract-yjs-snapshot_design.md` L35）：「**提取器**零消费 `derived.values` / `derived.index` / `derived.aliasDocs`」——D10 的约束对象 = 提取器。
 
-## 四、代码事实（HEAD `c3ea497` 基线，设计后门禁亲证；确认现状，不替代决策文本）
+## 四、代码事实（**base `c3ea497`** 实现前基线，设计后门禁亲证；确认现状，不替代决策文本）
 
-> 下列行号为 **HEAD** 行号（实现前的对照基线）。实现轮行锚见 §四-bis。
+> 下列行号为 **base** 行号（实现前的对照基线）。交付 HEAD 行锚见 §四-bis；门禁后增量见 §四-ter。
 
 - `packages/doc-runtime/src/detached-build.ts`：`buildTopEntries(derived, snapshot)` L44-56（签名；`makeRefResolver` 只解结构 ref；**值树零消费**）；`rootEntries` L65-79（ROOT union「首个成功成员胜」L72-73；非 map/union 成员 `throw Error` L78 → E200/E204 既有收编）；`buildDetachedValue(derived, node: StructureNode, value, path)` L86-93（@internal，`index.ts` 不导出）；`buildValue` L95-132（union → `buildUnion` L129-130；array 元素 `node.element` L112）；`buildUnion` L140-148（**声明序纯结构试构造，首个成功即返回** L142-145；全拒 → F6 单 issue 附首真 issue L147；零 `discriminator` 读取）；`mapEntries` L156-173（快照键迭代；未声明键 F7 L166）；`copyJsonDomain` L182-228（leaf/plain 对任意 JSON 宽容）。
 - `buildTopEntries` 六处调用：`materialize.ts:136`、`replace.ts:127`、`create-initial-document.ts:154`、`schema-replace.ts:237`（**replace-root / provided-root 分支**——keep-root 分支 L222-230 仅 extract + validate、**无构造**）、`install-verify.ts:101`（⑥ scratch）、`mutation.ts:433`（`set([])`）。
@@ -141,37 +141,50 @@
 - 版本 / 消费：`packages/doc-runtime/package.json` `"version": "0.3.1"`；消费方 `namespace-runtime/package.json:22`、`namespace-registry/package.json:25`、`apps/yjs-server/package.json:20` 均 `workspace:*`；`pnpm-lock.yaml` 对 doc-runtime 仅 `link:`（L34 / L224 / L258）。
 - 设计记录：「首个成功成员胜 / 首个构造成功者胜」在 `wiki/raw/` 仅命中 `task_doc-runtime-materialize-root_design.md`（L46 决策表 D5、L413 §4.3 rootEntries 伪码、L454 §4.4 buildUnion 伪码）与历史评审文件；`task_doc-runtime-extract-yjs-snapshot_design.md` §4.4 = 「结构树 ref 解析（D8）」、§4.5.2 = 提交层仲裁（R2.4 #482）、文末 R2.4 节 L801——**无 `buildUnion` 文本**。基线 L8 亦写「extract 设计记录 §4.4（`buildUnion` 构造试验）」（同一指针笔误）。
 
-## 四-bis、实现轮行锚与代码事实（working-tree，本轮亲证；与 SA3 §6.1/§6.2 一致）
+## 四-bis、交付 HEAD `c20a36e` 行锚与代码事实（本轮亲证；与 SA3 iteration 2 §I2 一致）
 
-- `packages/doc-runtime/src/detached-build.ts`（633 行）：import L37-43（新增 `applyMutationAtBoundary` 公共值 + `ValueSchema` 类型 + `./fatal.js`；无 vfsl 深路径、无 `validateSubtree`）；`BuildSite` L65；`rootBuildSite` L99-107（L102 既有裸 `Error('derived.structure 非 root（手造派生物）')` 逐字；L105 `DerivedInvariantError('值树缺少 ROOT 别名（手造派生物）')`）；`buildTopEntries` L112-124（签名行 L112 与 HEAD L44 逐字；L115-119 既有裸 throw 逐字；L121 `rootEntries(derived, rootBuildSite(derived), …)`）；`rootEntries` L135-169（**D-1**：L146-150 结构形态前置判定 + 裸 `Error('ROOT 结构节点非 map 形（手造派生物）')` 逐字 → L151 `normalizeSite`；L154-155 `pickUnionMember` → 递归；L156-166 回落循环 + ROOT 回落文案逐字；L168 尾 throw 逐字）；`buildDetachedValue(derived, site, value, path)` L178-185；`buildValue` L187-228；`buildUnion` L240-260（L248-249 选中即返回、不重试；L251-258 回落；L259 F6 逐字）；`mapEntries` L270-298（F7 L287 逐字；L291 新 `DerivedInvariantError`）；`makeValueRefResolver` L304-324（L310 环 / L318 缺名）；`normalizeSite` L341-384（L348 root 解包；L350 optional 解包；L375 成员数；L383 kind 对）；`memberSite` L387-394；`pickUnionMember` L398-404；`valueLegal` L410-417；`resolveUnionSite` L422-435（L432 `i ?? 0`）；`resolveBuildSite` L446-477；`childBuildSite` L480-490；`elementBuildSite` L493-497。`new DerivedInvariantError` 15 处；`code:` 0 处；`discriminator` 0 处；`derived.values` 代码读取仅 L104 / L317。
-- `packages/doc-runtime/src/mutation.ts`（1065 行）：`prepareMutation` 路由 L203-226 与 HEAD 逐字；E204/E205 收编 L228-236 文案逐字；`prepareCommit` L432-491（L440-444 `set([])` → `buildTopEntries` 不变；L448 / L477 `navigateLive(rootMap, rootStructureNode(derived), …)` 保留；L461 / L487 `resolveBuildSite(derived, rootBuildSite(derived), …)` 死分支最小修订）；`navigateLive` L531-539（签名逐字；委托 `navigateSteps(…, true)`）；`navigateLiveForSet` L548-556；`navigateSteps` L560-609（L582 / L595 / L604 三处 `DerivedInvariantError` 文案逐字；L579 `readStep`；L606-608 终段三元）；`UnionViewMismatchError` L616-621 IDENTICAL；`matchesView` / `admitsPath` / `probeUnion` / `resolveNode`（L695-714，哨兵 L708 / L711）/ `carrierCompatible` / `childNodeOf`（L750-765，L758 / L763 文案逐字）全部 IDENTICAL。全文件 `derived.values` / `discriminator` 0 命中。
-- `packages/doc-runtime/src/mutation-local.ts`（645 行）：`navOrReject` L110-125 IDENTICAL；`descendStructureNode` L134-171 零 diff；12 条 `DerivedInvariantError` 行 IDENTICAL；闸门 L340 / L449 IDENTICAL；S5 `walk` L386 / L494 / L556、S6 `applyMutationAtBoundary` 调用行 IDENTICAL；7 处构造点 = L302（target `{ node: targetNode, valueNode: plan.node }`）/ L371-376（record fast `childBuildSite`）/ L403-408（record legacy）/ L475-480（array fast `elementBuildSite`）/ L515-517 + L524（array legacy `elementBuildSite(resolveBuildSite(…, [], proposedBoundary))`）/ L586-588 + L593（union array `plan.relPath`）/ L615（`navOrReject(…, navigateLiveForSet …)`）+ L617-623（union set `resolveBuildSite`）。
-- `packages/doc-runtime/src/schema-replace.ts`（零 diff）：L255-268 `DerivedInvariantError` → E204；L269-279 其余 → E206；`packages/namespace-runtime/test/runtime-replace-schema-sa7-dynamic.test.ts` L640-695 注入路径 δ 锁「`structure.node=42` → E206」（DENY 路径，零 diff）。
-- 测试面：`issue-237-path-localized-validation-red.test.ts` +74/−0（14 条 `CASES` + 成功分支 `expectCarrierTopology`；既有 40 条零删改）；`issue-486-carrier-topology-helper.ts`（289 行；仅 import `vitest` / `yjs` / `@nomicore/vfsl` 公共面；L204-212 P1 `legal.length > 0`；L213 D4 `legal[0]`）；`issue-486-union-payload-driven-contract.test.ts`（25 tests；仅 import `../src/index.js` 公共面；零 `vi.mock` / `.only` / `.skip` / `.todo`）。
-- 版本：`packages/doc-runtime/package.json:3` `"version": "0.3.2"`（diff 恰一行）；`pnpm-lock.yaml` 零 diff（doc-runtime 仅 `link:` L34 / L224 / L258）；消费方三处 `workspace:*`。
+- `packages/doc-runtime/src/detached-build.ts`（633 行）：import L37-43（新增 `applyMutationAtBoundary` 公共值 + `ValueSchema` 类型 + `./fatal.js`；无 vfsl 深路径、无 `validateSubtree`）；`BuildSite` L65；`rootBuildSite` L99-107（L102 既有裸 `Error('derived.structure 非 root（手造派生物）')` 逐字；L105 `DerivedInvariantError('值树缺少 ROOT 别名（手造派生物）')`）；`buildTopEntries` L113-125（签名行 L113 与 base L44 逐字；L116-119 既有裸 throw 逐字；L122 `rootEntries(derived, rootBuildSite(derived), …)`；头注 L111-112 = SA9-m4 措辞「六个调用表达式逐字不变」）；`rootEntries` L136-168（**D-1**：L147-151 结构形态前置判定 + 裸 `Error('ROOT 结构节点非 map 形（手造派生物）')` 逐字 → L152 `normalizeSite`；L155-156 `pickUnionMember` → 递归；**L158-164 回落循环直接 `memberSite(n, j)`（SA9-m3，无 `continue`）**；L165 ROOT 回落文案逐字；L167 尾 throw 逐字）；`buildDetachedValue(derived, site, value, path)` L177-184；`buildValue` L186-228；`buildUnion` L239-257（L247-248 选中即返回、不重试；**L250-255 回落循环直接 `memberSite(site, j)`（SA9-m3）**；L256 F6 逐字）；`mapEntries` L267-295（F7 逐字；L288 新 `DerivedInvariantError`）；`makeValueRefResolver` L301-321（L307 环 / L315 缺名）；`normalizeSite` L338-384（L345 root 解包；L347 optional 解包；docblock L333-337 闭集 `(leaf, scalar|enum|pattern|int|range|union)` `(plain,array)` `(union,union)`；**L363-367 union 折叠收窄为 `structure.kind === 'leaf'`（SA9-m2，`(plain, union)` → L383）**；L375 成员数；L383 kind 对）；`memberSite` L387-394（L391 `DerivedInvariantError`，前轮已存在、文案不变）；`pickUnionMember` L398-404；`valueLegal` L410-417；`resolveUnionSite` L422-435（L432 `i ?? 0`）；`resolveBuildSite` L446-477；`childBuildSite` L480-490；`elementBuildSite` L493-497。`new DerivedInvariantError` 15 处；`code:` 0 处；`discriminator` 0 处；`derived.values` 代码读取仅 L104 / L314。
+- `packages/doc-runtime/src/mutation.ts`（1067 行）：`prepareMutation` 路由 L203-226 与 base 逐字；E204/E205 收编 L228-236 文案逐字；`prepareCommit` L432-490（L441 `buildTopEntries(derived, proposed)` 不变；L448 / L477 `navigateLive(rootMap, rootStructureNode(derived), …)` 保留；L462 / L487 `resolveBuildSite(derived, rootBuildSite(derived), …)` 死分支最小修订）；`navigateLive` L531-537（签名逐字节 = base L514-520；委托 `navigateSteps(…, true)`）；**`navigateLiveForSet` L549-558（SA4-m1：`const step = navigateSteps(…, false); return { node: step.node };`，声明类型 `{ node: StructureNode }` 与实际一致）**；`navigateSteps` L562-612（`readStep` L580 恒真门控 L588-591 / L598-601；三处 `DerivedInvariantError` 文案 L584 / L597 / L606 逐字 = base L532 / L543 / L550；终段三元 L608-610）；`UnionViewMismatchError` L618-623 IDENTICAL（抛出仅 L710 / L713）；`matchesView` L626 / `admitsPath` L641 / `probeUnion` L668 / `resolveNode` L697-716 / `carrierCompatible` L741 / `childNodeOf` L752-767（L760 / L765 文案逐字）全部 IDENTICAL（末 hunk 止于 L610）。全文件 `derived.values` / `discriminator` 0 命中。
+- `packages/doc-runtime/src/mutation-local.ts`（645 行）：`navOrReject` L110-125 IDENTICAL；`descendStructureNode` L134-171 零 diff；12 条 `DerivedInvariantError` 文本 IDENTICAL；闸门 L340 / L449 IDENTICAL；S5 `walk` L386 / L494 / L556、S6 `applyMutationAtBoundary` 调用行 L296 / L392 / L499 / L567 IDENTICAL；7 处构造点 = L302（target `{ node: targetNode, valueNode: plan.node }`）/ L371-376（record fast `childBuildSite`）/ L403-408（record legacy）/ L475-480（array fast `elementBuildSite`）/ L515-517 + L524（array legacy `elementBuildSite(resolveBuildSite(…, [], proposedBoundary))`）/ L586-588 + L593（union array `plan.relPath`）/ L615（`navOrReject(…, navigateLiveForSet …)`，仅消费 `.kind` / `.issues`）+ L617-623（union set `resolveBuildSite`）。
+- `packages/doc-runtime/src/schema-replace.ts`（零 diff）：L255-268 `DerivedInvariantError` → E204；L269-279 其余 → E206；`packages/namespace-runtime/test/runtime-replace-schema-sa7-dynamic.test.ts` L640-680 注入路径 δ 锁「`structure.node=42` → E206」（DENY 路径，零 diff；`packages/namespace-runtime` 全树 0 行）。
+- 测试面：`issue-237-path-localized-validation-red.test.ts` +74/−0（14 条 `CASES` + 成功分支 L648 `expectCarrierTopology`；删除行 0）；`issue-486-carrier-topology-helper.ts`（289 行；仅 import `vitest` / `yjs` / `@nomicore/vfsl` 公共面；L204-212 P1 `legal.length > 0`；L213 D4 `legal[0]`；L243 `continue`（SA4-m2））；`issue-486-union-payload-driven-contract.test.ts`（569 行 / 25 tests；仅 import `../src/index.js` 公共面 + `@nomicore/vfsl` 公共面 + helper；新增 `expectProposedOracle`（SA10-m1）；P2 `issue.path` 完整 `payloadPath` 前缀（SA10-m2）；零 `vi.mock` / `readFileSync` / `.only` / `.skip` / `.todo` / `it.fails`）。
+- 版本：`packages/doc-runtime/package.json:3` `"version": "0.3.2"`（numstat `1 1`，恰一行）；`pnpm-lock.yaml` 零 diff（doc-runtime 仅 `link:` L34 / L224 / L258）；消费方三处 `workspace:*`。
+- `evaluate.ts`（`packages/vfsl`，零 diff）可达性事实：结构 `plain` 仅由 `YPlainArray` 产出（L140；`terminalOf` L225），其值侧恒 `{kind:'array'}`（L327-328）⇒ 合法派生物不存在 `(plain, union)`；union 两侧成员以 `t.members.map(…)` 同序稠密产出（L125 / L318）⇒ 合法派生物成员数组无空洞。
+
+## 四-ter、门禁后增量行锚（前轮被审工作树 → `17b3237` → `c20a36e`；裁决见冲突报告 §3.2）
+
+| # | 文件 / 行（`c20a36e`） | 增量 | 来源 |
+|---|---|---|---|
+| N-1 | `mutation.ts:549-558` | `navigateLiveForSet` 返回 `{ node: step.node }`（原裸 `LiveStep`，携带末步未推进的父位 `live`）；docblock 改写 | SA4-m1 / SA3 I1-1（`17b3237`） |
+| N-2(i) | `detached-build.ts:358-371`（docblock L360-362） | `normalizeSite` union 折叠收窄为 `structure.kind === 'leaf'`；`(plain, union)` → L383 `DerivedInvariantError` | SA9-m2 / SA3 I2-1（`c20a36e`） |
+| N-2(ii) | `detached-build.ts:158-164` / `:250-255` | 两处回落循环 `continue` → `memberSite(n\|site, j)`（既有抛出点 L391） | SA9-m3（`c20a36e`） |
+| N-2(iii) | `detached-build.ts:111-112` | 头注「六个调用表达式逐字不变」 | SA9-m4（`c20a36e`） |
+| N-3 | `issue-486-union-payload-driven-contract.test.ts`（+77/−19） | `expectProposedOracle` 逐案 proposed 全量 oracle；P2 `issue.path` 完整前缀 | SA10-m1/m2（`c20a36e`） |
+| N-4 | `task_issue-486_design.md` §7.7 / 附 A / §7.9 / §13.1 / §14；`task_doc-runtime-materialize-root_design.md` §4.3 L403-408 + L420 / §4.4 L508-514 / R2.5 L1038-1051 | `navigateLiveForSet` 契约文本；§4.3 历史标记 + 前向指针；成本措辞收窄为「每个 union 局部、固定 schema 下渐近同阶」 | SA9-m1/m5、SA10-m3（`c20a36e`） |
+| N-5 | `issue-486-carrier-topology-helper.ts:243` | `walkSite` map 分支 `return` → `continue` | SA4-m2 / SA3 I1-1（`17b3237`） |
 
 
-## 五、绑定约束与实现轮处置（B 编号与冲突报告 §8 一致；处置 = 本轮在实际 diff 上的核对结果）
+## 五、绑定约束与终局处置（B 编号与冲突报告 §8 一致；处置 = 本轮在最终 diff 上的核对结果）
 
-| # | 约束 | 依据 | 实现轮处置（证据见冲突报告 §3.1 / §四-bis） | 交付轮效力 |
+| # | 约束 | 依据 | **终局 diff 处置**（证据见冲突报告 §3.1 / §3.2 / §四-bis） | 交付轮效力 |
 |---|---|---|---|---|
-| B1 | **D6 回写目标钉死 materialize-root 设计记录**（§4.4 D5 / L46 / §4.3 L413 / 文末 R2.5 块）+ 源注释（`extract.ts` D9① / `carrier.ts` / `detached-build.ts` 头注 / `materialize.ts` 头注）；**不改** `task_doc-runtime-extract-yjs-snapshot_design.md`；基线文件不改；PR #485 指针修正为 Host 非阻塞登记动作 | 基线 D6 L44 + L3；内容唯一命中；DENY LIST | ✅ 回写 + 四处注释落入 diff；extract 记录 / 基线 / #482 / #237 产物零 diff（I-7 ④）。**余：Host 转达 PR #485 指针修正（可采纳）** | Host 执行 |
+| B1 | **D6 回写目标钉死 materialize-root 设计记录**（§4.4 D5 / L46 / §4.3 L413 / 文末 R2.5 块）+ 源注释（`extract.ts` D9① / `carrier.ts` / `detached-build.ts` 头注 / `materialize.ts` 头注）；**不改** `task_doc-runtime-extract-yjs-snapshot_design.md`；基线文件不改；PR #485 指针修正为 Host 非阻塞登记动作 | 基线 D6 L44 + L3；内容唯一命中；DENY LIST | ✅ 回写 + 四处注释落入交付 diff；§4.3 历史标记 + 前向指针（SA9-m5）使记录内部自洽；extract 记录 / 基线 / #482 / #237 产物零 diff（I-7 ⑤）。指针修正文本**已由登记评论 `7314137827` 转达**；#485 侧落笔 = Host 非阻塞 | 回写闭合；#485 落笔非阻塞 |
 | B2 | 连带面如实标注（`schema-replace.ts:237` = replace-root 分支；keep-root 非连带面） | 代码事实 §四；CONTEXT.md L18 | ✅ 设计 iteration 1 已更正；`schema-replace.ts` 零 diff | 已闭合 |
-| B3 | **连带面可观察变化仅限载体**；门 5 若翻转**不得修改零翻转锁测试**，须回设计 | ADR-0007 L25 / L58；基线 D1 | ✅ 门 5 七文件 136 tests 零翻转（SA3 `gate45-final`）；零锁编辑（唯一被改测试 = A-6 扩容，纯新增） | 常驻 |
-| B4 | **导航 seam 结构树-only**（零 `derived.values` / 零 `discriminator`；`navigateLive` 签名与行为逐字不变） | #482 R9 / R2 / D10；基线 D3(c) | ✅ `mutation.ts` / `mutation-local.ts` 0 命中；七导航函数 IDENTICAL；`navigateLive(…)` → `navigateSteps(…, true)` 行为等价（`readStep` 恒真） | 常驻 |
+| B3 | **连带面可观察变化仅限载体**；门 5 若翻转**不得修改零翻转锁测试**，须回设计 | ADR-0007 L25 / L58；基线 D1 | ✅ 零翻转锁全部零 diff（含 SA7 δ）；`gate4-zeroflip` 21 files / 312 tests ✓、`gate7` 496 / 6123 ✓（SA3 iteration 2，日志晚于最后源码编辑）；唯一被改既有测试 = A-6 扩容（删除行 0）；N-2 两处新 E204 入口未翻转任何锁 | 常驻 |
+| B4 | **导航 seam 结构树-only**（零 `derived.values` / 零 `discriminator`；`navigateLive` 签名与行为逐字不变） | #482 R9 / R2 / D10；基线 D3(c) | ✅ `mutation.ts` / `mutation-local.ts` 0 命中；七导航函数 + `prepareMutation` + `commitPrepared` + `navOrReject` IDENTICAL；`navigateLive` 签名逐字节 = base，`readTerminal=true` 下循环体 32/32 行逐字节 = base（规范化比对；N-1 后复核） | 常驻 |
 | B5 | **值合法性委托 vfsl**（`valueLegal` = 公共 `applyMutationAtBoundary`；`validateSubtree` 不导出；builder 零 `discriminator`） | 基线 D2 L29；ADR-0007 分层；vfsl AGENTS；ADR-0003 L23 | ✅ `detached-build.ts:410-417`；`validateSubtree` / `InternalError` 0 命中；vfsl 零 diff | 常驻 |
-| B6 | **E204 触达集不扩张**（新增 throw 仅 `detached-build.ts`；既有文本 / 通道零 diff；哨兵仅 `resolveNode`；`navOrReject` 不变；`prepareCommit` 不改道；无新码） | ADR-0007 条款 5 → #237 §7.3 L229/L234；#482 R5 / R17 / R18 / R11 | ✅ 7 基线文件计数逐文件相同；唯一新增文件 `detached-build.ts`（15 处，含 walker 下钻 O-1）；D-1 保持既有裸 throw 通道（E200 / E206 / E201-D） | 常驻 |
+| B6 | **E204 触达集不扩张**（新增 throw 仅 `detached-build.ts`；既有文本 / 通道零 diff；哨兵仅 `resolveNode`；`navOrReject` 不变；`prepareCommit` 不改道；无新码） | ADR-0007 条款 5 → #237 §7.3 L229/L234；#482 R5 / R17 / R18 / R11 | ✅ 7 基线文件计数逐文件相同、全部 throw 文案逐字；唯一新增文件 `detached-build.ts`（15 处，含 walker 下钻 O-1）；**门禁后新增两处 E204 入口（N-2(i) `(plain,union)` → L383 / N-2(ii) 稀疏成员 → `memberSite` L391）均仅手造派生物可达、落 L234「两树分歧」既定类、复用既有抛出点 ⇒ 非新入口类，合法派生物 E204 可达集零变化**；D-1 保持既有裸 throw 通道（E200 / E206 / E201-D） | 常驻 |
 | B7 | §9.2 措辞修正 | 代码事实 §四；R17 | ✅ 设计 iteration 1 已修正；实现与修正后语义一致（`navigateLive` 循环后无 hint `resolveNode` 保留） | 已闭合 |
-| B8 | **D2 回落保真**（声明序首个可构造 + F6 逐字；不跨成员重试；walker 取成员 0） | 基线 D2 L30；设计 §7.4 | ✅ `buildUnion` L248-259 / `rootEntries` L154-166 / `resolveUnionSite` L432 | 常驻 |
-| B9 | **回落登记**（R2.5 明示两类处置 + 与 L234 关系；P1 对 A-6 全部成功用例强制；红-1 先证） | 基线 D2 L30 + §3 L57；#482 R16 | ✅ R2.5 块逐项（materialize 记录 diff L1017+）；helper P1 + A-6 全量 40+14；红-1 日志 55 passed | 已闭合 |
-| B10 | **残余登记**（R-batch / R-legacy / R-dead 评论 + 回填；AC2 限定单操作链式） | #482 R13 / R16；ADR-0026 CONTEXT L153 | 文本就绪（设计 §13.3 L681-683 / L50 / L136 / L649；SA3 §7）。**余：Host/Controller 执行（可采纳）** | Host 执行 |
+| B8 | **D2 回落保真**（声明序首个可构造 + F6 逐字；不跨成员重试；walker 取成员 0） | 基线 D2 L30；设计 §7.4 | ✅ `buildUnion` L247-256 / `rootEntries` L155-165 / `resolveUnionSite` L432；N-2(ii) 只改手造稀疏形态的失败形态，合法派生物回落 = 首可构造 + F6 逐字不变 | 常驻 |
+| B9 | **回落登记**（R2.5 明示两类处置 + 与 L234 关系；P1 对 A-6 全部成功用例强制；红-1 先证） | 基线 D2 L30 + §3 L57；#482 R16 | ✅ R2.5 块逐项（materialize 记录 L1027-1051，含 SA4-m3 实现注记）；helper P1 + A-6 全量 40+14（`gate2` 69/69）；红-1 日志 55 passed（iteration 0） | 已闭合 |
+| B10 | **残余登记**（R-batch / R-legacy / R-dead 评论 + 回填；AC2 限定单操作链式） | #482 R13 / R16；ADR-0026 CONTEXT L153 | **已执行**：登记评论 `7314137827`（本轮 `gh api` 实读）含 R-batch / R-legacy / R-dead + R-absent-intermediate / R-ctx + AC2 口径限定。建议刷新评论 commit 指针 `17b3237` → `c20a36e`（非阻塞，非决策面） | 已执行；指针刷新非阻塞 |
 | B11 | **零 diff 集**（tracked + untracked）；`replace.ts` / `create-initial-document.ts` / `schema-replace.ts` 零 diff；闸门 / S5·S6 零 diff；`buildTopEntries` 签名不变 | 基线 D5；AC6/AC9；#482 R1 / R8 / R10 | ✅ Z 集（本轮扩展至 `docs` 全树 + `read.ts` / `window.ts` / `tx-guard.ts` / `resolve.ts` / `xml-*.ts` / `doc-runtime/AGENTS.md` / `tsconfig.json`）tracked + untracked **0 行**；三文件零 diff；闸门 L340/L449 + S5/S6 调用行 IDENTICAL；签名行逐字 | 常驻 |
 | B12 | **版本**恰一行 0.3.2；lockfile 零 diff；消费方 `workspace:*` | AC7；基线 §4 L67 | ✅ | 已闭合 |
-| **B13** | **文本对齐（非阻塞）**：设计 §7.5 L304「`n = normalizeSite(site)`」→ 对齐实现序「先既有结构形态前置判定（R2-M1 裸 throw 通道逐字保留），再 `normalizeSite`」；SA3 §8 D-1 已登记 | 冲突报告 D-1 ②③ | 待 SA1/Host 下一次文本轮原位对齐；不门禁交付 | 非阻塞 |
-| **B14** | **交付 diff 恒等**：交付 commit 的生产路径（6 src + `package.json`）与本次被审 working-tree diff 逐字节相同；两份 untracked 测试必须纳入 commit；任何门禁后生产改动 ⇒ 重启实现轮冲突复查 | 冲突报告 §2.3；AC5 | 交付轮核对（SA4/SA9） | **绑定** |
-| **B-PR** | PR 体不含 `Closes #483` / `Fixes #483`；SA3 §9 建议 commit message 可采纳（0 命中） | AC9；设计 L625 门 9 | Host 执行；SA4/SA9 核对 | Host 执行 |
+| **B13** | **文本对齐（非阻塞）**：设计 §7.5 L304「`n = normalizeSite(site)`」→ 对齐实现序「先既有结构形态前置判定（R2-M1 裸 throw 通道逐字保留），再 `normalizeSite`」；SA3 §8 D-1 已登记 | 冲突报告 D-1 ②③ | ✅ 已写入设计 §7.5 L306 + materialize 记录 R2.5 L1049-1051（SA4-m3，`17b3237`） | 已闭合 |
+| **B14** | **交付 diff 恒等 + 门禁后改动重启复查**：交付 commit 的生产路径必须与被审 diff 逐字节相同；任何门禁后生产改动（含 SA4/SA9 要求的修订）⇒ 重启实现轮冲突复查 | 前轮冲突报告 §8；AC5；SA9-M1 | ✅ **已满足并闭合于 `c20a36e`**：本轮被审对象 = 已提交 `c3ea497..c20a36e` 全量（含最终 `mutation.ts` / `detached-build.ts` blob）；HEAD = `c20a36e`，生产 / 测试路径 `git diff HEAD` 空；门禁后改动 N-1…N-5 逐条裁决 0 hard-conflict / 0 evolution-required；自 `c20a36e` 后零生产改动 | **已闭合**（常驻规则保留） |
+| **B-PR** | PR 体不含 `Closes #483` / `Fixes #483`；SA3 §9 建议 commit message 可采纳（0 命中） | AC9；设计 L625 门 9 | 两条 commit message 关键字 0 命中（均 `Refs #483（不关闭）`）⇒ 可采纳；PR 体由 Host 开 PR 时自检，SA9 核对 | Host 执行 |
 
-## 六、不可越界项（红线；交付轮沿用）
+## 六、不可越界项（红线；交付后沿用）
 
 1. 不改任何 `docs/adr/**`、`docs/vfsl/**`、`CONTEXT.md`、`docs/protocols/**`、`docs/integration/**`（B11；D5）。
 2. 不读 `node.discriminator`（含 `detached-build.ts`）；导航 seam 不读 `derived.values`（B4）；不改派生表示 / any-of / `drillStep` / `validateSubtree` 导出面（B5 / B11）。
@@ -182,4 +195,4 @@
 7. 不把 D2 回落扩展为跨成员重试；不把回落用于任何合法可达输入（P1 强制）（B8 / B9）。
 8. 不改 `pnpm-lock.yaml`、根 `package.json`、`devEngines`；pnpm 一律 `PATH=/tmp/sa3-pnpm-10.28.2/bin:$PATH`（B11 / B12）。
 9. 不改任何零翻转锁测试（设计 DENY L512 全列，含 `packages/namespace-runtime/test/runtime-replace-schema-sa7-dynamic.test.ts`）（B3 / D-1 ④）。
-10. 交付 commit 的生产路径不得偏离本次被审 diff（B14）；PR 不关闭 #483（B-PR）。
+10. `c20a36e` 之后任何生产改动 ⇒ 重启实现轮冲突复查（B14 常驻规则；`c20a36e` 本身已放行）；PR 不关闭 #483（B-PR）。

@@ -1,123 +1,139 @@
-# Issue #486 — SA9 final standards review
+# Issue #486 — SA9 final standards review (iteration 1)
 
-> Dispatch: `sa-bdc06010-8703-467b-ba72-bd0ad4107d81`; role `mabf-sa9`; phase `standards-review`; iteration 0.
+> Dispatch: `sa-5c600e33-4e55-458b-956d-9eff679284ee`; role `mabf-sa9`; phase `standards-review`; iteration 1.
 >
-> Reviewed subject: **committed delivery diff** `c3ea4977ab5e05c7a501d36a794870a6ff7edebd..17b3237846853a965c2f12b04456477eb7dab91a` on `mabf/issue-486` (20 files). Source line references below denote commit `17b3237`, not an uncommitted working-tree variant.
+> Reviewed subject: **committed delivery diff** `c3ea4977ab5e05c7a501d36a794870a6ff7edebd..c20a36edaa1d762fe364e3a7a044ae68a35a7c42` (two commits, 22 paths) on `mabf/issue-486`. Source line references below denote `c20a36e`, whose delivered package blobs were independently compared with the worktree.
 >
-> Method: read-only static review. I did **not** run tests, invoke pnpm, start services, modify code/tests/design inputs, dispatch another SA, commit, push, create a PR, or finalize. The only file written by this review is this artifact.
+> Method: read-only static review plus read-only Git/GitHub queries. I did **not** run tests, invoke pnpm, start services, modify code/tests/design inputs, dispatch another SA, commit, push, create a PR, or finalize. The only file written by this review is this artifact. Per dispatch, the uncommitted SA8 updates in `_conflict_report.md` and `_relevant_decisions.md` were used as review evidence; the other uncommitted review/dispatch updates were not treated as production inputs.
 
 ## 1. Verdict
 
-**`reject`** — **0 BLOCKER / 1 MAJOR / 5 MINOR**.
+**`approve`** — **0 BLOCKER / 0 MAJOR / 1 MINOR**.
 
-The sole rejection reason is **SA9-M1**: the final production amendment after SA4/SA8 did not receive the unconditional final-diff conflict recheck required by SA8 B14. The substantive delivery otherwise satisfies the checked repository, public-surface, scope, version, and test-discipline rules. The MINORs do not independently block approval.
+Iteration-0 **SA9-M1 is genuinely closed**. SA8 iteration 1 re-reviewed the complete final two-commit diff, expressly adjudicated the post-review production changes, refreshed B14 to `clear` / `requiresConflictRecheck: false`, and released exact commit `c20a36e`. Every delivered package blob is byte-identical to that commit and no post-`c20a36e` production edit exists.
 
-## 2. What I read and queried
+Iteration-0 **m1–m5 are each closed in the scope in which they were filed**. The fresh production delta introduces no new error class, no legal-baseline fatal reclassification, no new stable code, and no zero-flip-lock edit. The sole current finding is **SA9-m6 (MINOR)**: after fixing the reported `(plain,union)` case, the same guard still accepts other `(plain, scalar-like)` pairs that its supposedly exhaustive docblock says throw. Those pairs are hand-built-derived-only, so this remains a non-blocking docblock/defensive-guard inconsistency, not a legal-write defect.
 
-| Input | What was actually read |
+## 2. Inputs and evidence boundary
+
+| Input | What was independently read or queried |
 |---|---|
-| Repository rules | Root `AGENTS.md`; `packages/doc-runtime/AGENTS.md`; the module's public-surface, detached-build/guarded-transaction, zero-write, and verification contracts |
-| Upstream task and design | `wiki/raw/task_issue-486.md`; all 790 lines of `wiki/raw/task_issue-486_design.md`; `wiki/raw/task_issue-486_sa6_contract.md:373-552` (helper specification, acceptance mapping, runner and cleanup evidence) |
-| Prior reviews / decisions | All of `task_issue-486_sa2_review.md`, `task_issue-486_sa3_impl.md` (including iteration 1), `task_issue-486_sa4_review.md`, `task_issue-486_conflict_report.md`, and `task_issue-486_relevant_decisions.md`; committed `task_issue-486_dispatch.md` |
-| Shipped design record | `task_doc-runtime-materialize-root_design.md` decision table (`:38-51`), §4.3 (`:325-443`), §4.4 (`:445-506`), and R2.5 (`:1018-1060`) |
-| Production source | Full committed `detached-build.ts`, `mutation-local.ts`, `carrier.ts`, and `materialize.ts`; all changed and dependent navigation/error regions of `mutation.ts`; `extract.ts:410-456`; `index.ts`; `fatal.ts`; committed diffs against `c3ea497` for all six source files |
-| Tests and collection | Full new contract test and full new carrier-topology helper; the complete A-6 diff plus its instrumentation and modified success loop; root `vitest.config.ts`; `packages/doc-runtime/tsconfig.json` |
-| Commit / release hygiene | Explicit-SHA `name-status`, `numstat`, `raw`, `diff --check`, forbidden-path diff, package-version diff, commit message/parent, branch tracking, remote containment, and `git ls-remote --heads origin mabf/issue-486`; `workspace:*` consumer declarations |
-| Issue registration | The committed round-start dispatch record states that REST `gh api repos/nomicore-ai/nomicore/issues/486/comments --paginate` returned **`[]`** before this round. I independently re-read that REST collection during this review and read the single returned comment **id `7314137827`, `updated_at 2026-12-01T14:22:10Z`**, including all five residual registrations, the AC2 limitation, the parent-PR pointer correction, and the D-1 deviation. |
+| Rules and decisions | Root `AGENTS.md`; `packages/doc-runtime/AGENTS.md`; `packages/vfsl/AGENTS.md`; `docs/AGENTS.md`; ADR-0003, ADR-0007, ADR-0033, ADR-0034; `task_237_design.md:224-237`; owner baseline D1–D6 |
+| Design and review chain | Host brief; final `task_issue-486_design.md`; SA2, SA3 through iteration 2, SA4, SA6, iteration-0 SA9/SA10; final SA8 conflict report and relevant-decisions artifact; committed dispatch history |
+| Production | Full final `detached-build.ts`; changed/dependent navigation, preparation, catch, transaction, and commit regions of `mutation.ts` / `mutation-local.ts`; `materialize.ts`, `replace.ts`, `schema-replace.ts`, `carrier.ts`, `extract.ts`, `fatal.ts`, `index.ts`; vfsl `evaluate.ts` pair-production rules |
+| Tests and runner | Full new contract test and helper; complete A-6 diff and changed success loop; root `vitest.config.ts`; doc-runtime `tsconfig.json`; retained iteration-2 logs rather than fresh execution |
+| Delivery hygiene | Explicit-SHA name/status/numstat/diffs, `diff --check`, tracked+untracked zero-diff set, exact parent chain, package manifests, added-path list, marker/probe checks, branch containment, remote branch and remote commit queries |
+| Issue registration | Fresh REST read of #486 comments: exactly one comment, id `7314137827`, `updated_at 2026-12-01T14:22:10Z`, containing the residual registrations, AC2 limitation, parent-PR pointer correction, and D-1 deviation |
 
-The worktree was initially clean. During the review the Controller added an uncommitted dispatch-log update; that file was not used as delivery source. All committed-code conclusions and line anchors above were checked against the explicit `c3ea497..17b3237` range.
+**Owner feedback mapping:** Issue #486 has exactly one comment, and it is the Controller delivery registration identified above. It is not an Owner requirement or override. **No Owner feedback exists to map.** The owner inputs remain the issue body and the D1–D6 baseline.
 
-## 3. Findings
+## 3. SA9-M1 disposition — **CLOSED (former MAJOR)**
 
-### SA9-M1 — MAJOR — the post-gate production amendment lacks the mandatory B14 conflict recheck
+### 3.1 SA8 reviewed the actual final range, not the earlier working tree
 
-**Evidence:**
+- `wiki/raw/task_issue-486_conflict_report.md:3-6` names the exact committed range `c3ea497..c20a36e`, both commits, and states that the final diff was fully re-reviewed because post-gate production paths changed.
+- Its input inventory explicitly includes the final file contents and the `17b3237..c20a36e` increment (`:20-24`), rather than reusing the old conclusion.
+- The post-review surfaces are separately adjudicated: final `navigateLiveForSet` return shape at `:58`; `normalizeSite` narrowing at `:59`; both `memberSite` fallback changes at `:60`; header/test/doc changes at `:61-64`.
+- B14 is expressly refreshed at `:143`: the final `mutation.ts` and `detached-build.ts` blobs are included, no later production change exists, and all N-1…N-5 dispositions are recorded. The verdict and delivery release are at `:148-159`, with `requiresConflictRecheck: false` at `:154-156` and exact-SHA release at `:158`.
+- The parallel decision artifact repeats the same exact range and final release (`task_issue-486_relevant_decisions.md:1-8`) and gives B14 its final closed disposition (`:184`).
 
-1. SA8 made final-diff identity and post-gate amendment review binding: `wiki/raw/task_issue-486_conflict_report.md:130` says that the delivered production paths must be byte-identical to the reviewed diff and that **any** post-gate production change, expressly including an SA4-requested revision, requires restarting the implementation conflict review. `wiki/raw/task_issue-486_relevant_decisions.md:171` repeats the same unconditional binding. The conditional restart rule is reiterated at `task_issue-486_conflict_report.md:142`.
-2. The recorded order is SA8 implementation review first and SA3 iteration 1 afterwards (`wiki/raw/task_issue-486_dispatch.md:58-59`). No later SA8 entry exists in the committed dispatch table.
-3. That later SA3 iteration changed production source, not just prose: `wiki/raw/task_issue-486_sa3_impl.md:214-232` records SA4-m1 changing `navigateLiveForSet` to allocate and return `{ node: step.node }`. The delivered implementation is visible at `packages/doc-runtime/src/mutation.ts:549-558`. SA4 had reviewed the earlier shape (`task_issue-486_sa4_review.md:224`), so the delivered `mutation.ts` is not byte-identical to the diff on which SA8 returned `clear`.
-4. `task_issue-486_sa3_impl.md:220-222` calls the amendment zero-decision-surface, but it records no post-amendment SA8 ruling; the existing `requiresConflictRecheck=false` in `task_issue-486_conflict_report.md:6` belongs to the earlier reviewed diff.
+This covers both the amendment named by iteration-0 M1 and the later iteration-2 production amendment. The absence finding in M1 is therefore falsified by the new SA8 artifact.
 
-**Why this is MAJOR:** this is not an allegation that the small return-shape fix creates an ADR conflict. It is a missing mandatory gate for the exact production diff being delivered. B14 gives no “mechanical MINOR” exemption. The committed artifacts therefore cannot establish the required final conflict disposition.
+### 3.2 Delivered production paths are identical to what SA8 released
 
-**Required resolution:** run and record the implementation conflict review against the final committed production diff (including the final `mutation.ts` blob), then refresh the B14 disposition. A no-conflict result would close this finding without changing code. Producing such a post-iteration-1 SA8 artifact would also falsify the absence finding.
+SA8 recorded HEAD=`c20a36e` and an empty `git diff HEAD -- packages/doc-runtime/src packages/doc-runtime/test packages/doc-runtime/package.json` at review time (`task_issue-486_conflict_report.md:29-35`). I independently repeated the explicit-SHA diff; it was empty. I also compared `git rev-parse c20a36e:<path>` with `git hash-object <worktree path>` for every delivered source file and the manifest:
 
-### SA9-m1 — MINOR — the shipped design still shows the superseded `navigateLiveForSet` return contract
+| Path | Matching Git blob at `c20a36e` and in the delivered tree |
+|---|---|
+| `packages/doc-runtime/src/carrier.ts` | `8984a257da7ec713ac909a8f418dddae15ff526d` |
+| `packages/doc-runtime/src/detached-build.ts` | `67f77fda1dc4bad4ff0b014d6e130ca000090d77` |
+| `packages/doc-runtime/src/extract.ts` | `812065c38eea7b7fba64720332a370516c87f6bf` |
+| `packages/doc-runtime/src/materialize.ts` | `47e5a37ccdb16be1f3795835533bd41fbb905dff` |
+| `packages/doc-runtime/src/mutation-local.ts` | `b0a88ec9dd6d23067836196be7d221bd267b7f0e` |
+| `packages/doc-runtime/src/mutation.ts` | `737dcaaf691f4bcad5e70387882736ed85452225` |
+| `packages/doc-runtime/package.json` | `1d666e92c6e59b184b6d462bf8db3ce849cd5d38` |
 
-`wiki/raw/task_issue-486_design.md:335-341` still says `{ node }` is returned merely to share `navigateSteps`' shape and shows `return navigateSteps(...)`, which returns a `LiveStep`. The delivered source now deliberately returns only `{ node: step.node }` and documents why the parent-position `live` is withheld (`packages/doc-runtime/src/mutation.ts:541-558`; implementation record `task_issue-486_sa3_impl.md:230`).
+The three delivered test-file blob comparisons also matched (`86d2aa8c8c90c9f86a92030f5025f8fe4b326fac`, `4f3416e301258f8a81afb1d50e01de18125f393d`, and `f731d1b7191c710a880a7c9a9cbcda6c44a102de`). Thus the production content now being delivered is byte-for-byte the content described by SA8's final-diff review. No code rollback or further gate is needed to close M1.
 
-This is a documentation/source mismatch left by the SA4-m1 closure, not a runtime defect. Update the design pseudocode and docblock to the delivered `{ node: step.node }` contract.
+## 4. Explicit disposition of every iteration-0 finding
 
-### SA9-m2 — MINOR — `normalizeSite` accepts a kind pair that its docblock and design say it rejects
+| Finding | Disposition | Falsifiable delivered evidence |
+|---|---|---|
+| **SA9-M1** (MAJOR) | **Closed** | Final-range SA8 review, post-gate N-1…N-5 rulings, refreshed B14, and exact blob identity are documented in §3 above. |
+| **SA9-m1** (MINOR) | **Closed** | `task_issue-486_design.md:335-345` now constructs `const step = …` and returns `{ node: step.node }`, explains why the unadvanced parent `live` is withheld, and preserves `navigateSteps`' own return shape. Appendix A repeats the delivered contract at `:786-788`. This matches `mutation.ts:541-558`. |
+| **SA9-m2** (MINOR) | **Closed as filed; see fresh residual m6** | `detached-build.ts:358-370` now permits value-side `union` only when `structure.kind === 'leaf'`; `(plain,union)` reaches the existing sentinel at `:383`. The docblock list is at `:331-336` and design closed list at `task_issue-486_design.md:266-270`. The exact reported extra acceptance is gone. A separate remaining overbreadth is isolated in §6 rather than hidden behind this closure. |
+| **SA9-m3** (MINOR) | **Closed** | ROOT fallback calls `rootEntries(derived, memberSite(n, j), …)` at `detached-build.ts:158-164`; ordinary fallback calls `buildValue(derived, memberSite(site, j), …)` at `:250-255`. Neither loop has a missing-member `continue`. Both use the existing `memberSite` sentinel at `:387-394`. |
+| **SA9-m4** (MINOR) | **Closed** | `detached-build.ts:109-113` now says six **call expressions** are unchanged and explicitly acknowledges allowed `materialize.ts` / `mutation.ts` edits. The committed source diff contains no changed `buildTopEntries(derived, …)` call expression. |
+| **SA9-m5** (MINOR) | **Closed** | `task_doc-runtime-materialize-root_design.md:401-408` marks the old ROOT pseudocode historical and points to §4.4/R2.5; `:420` again labels its loop first-constructible fallback. The actual two-stage algorithm is at `:452-478`, and the R2.5 revision table is consistent at `:1053-1060`. |
 
-The allowed-pair list at `packages/doc-runtime/src/detached-build.ts:334-339` permits `(plain,array)` and says all other pairs throw `DerivedInvariantError`; `wiki/raw/task_issue-486_design.md:266-270` has the same closed list. The implementation groups `leaf` and `plain` together and accepts `value.kind === 'union'` for **both** (`detached-build.ts:361-369`), thereby also accepting `(plain,union)`.
+## 5. Fresh review of production delta `17b3237..c20a36e`
 
-SA4 already observed this exact extra acceptance as unreachable under `evaluate` (`task_issue-486_sa4_review.md:249`), so this is non-blocking. Nevertheless, the delivered docblock is falsified by the code. Narrow the union acceptance to `structure.kind === 'leaf'`, or explicitly register and document the additional defensive posture.
+The second commit changes exactly one production source file, `detached-build.ts` (+12/−12); `mutation.ts`, `mutation-local.ts`, and the other source files have no second-commit delta.
 
-### SA9-m3 — MINOR — fallback loops silently skip missing union members instead of using the invariant sentinel
+### 5.1 `normalizeSite` narrowing does not reject a legal derived pair
 
-Both fallback loops use `if (member === undefined || memberValue === undefined) continue` (`packages/doc-runtime/src/detached-build.ts:251-255` and `:157-162`). In contrast, the shared `memberSite` helper correctly treats an absent member at a selected index as `DerivedInvariantError` (`:386-394`), and the shipped §4.4 fallback pseudocode calls `memberSite` rather than skipping (`wiki/raw/task_doc-runtime-materialize-root_design.md:462-469`).
+- The value-side `union` disjunct is now guarded by `structure.kind === 'leaf'` (`detached-build.ts:363-367`). `(plain,array)` remains accepted; `(plain,union)` falls to the existing `DerivedInvariantError` at `:383`.
+- Legal `plain` structure is produced for `YPlainArray` (`packages/vfsl/src/evaluate.ts:129-141`, including ref-terminal handling at `:222-229`), while the value side of both `YArray` and `YPlainArray` is `array` (`:322-330`). `normalizeSite` resolves both ref sides before the pair switch (`detached-build.ts:344-347`). Consequently a compliant `evaluate` result cannot produce `(plain,union)` and is unaffected by this narrowing.
+- This is the ADR-0007/#237 hand-built two-tree-divergence class (`task_237_design.md:234`), reached through an existing sentinel throw, not a new fatal category for a legal write.
 
-A sparse or otherwise hand-built pair of equal-length member arrays passes the length check at `detached-build.ts:372-377`; in the no-legal-member fallback, these `continue` branches can then skip the defect. If every entry is skipped, `firstIssue!.message` (`:259` / `:166`) is a non-sentinel `TypeError`; if another member constructs, the malformed derivation can be accepted. That conflicts with the R2.5 statement that detectable two-tree divergence remains an invariant error (`task_doc-runtime-materialize-root_design.md:1029-1038`) and weakens the ROOT loop's no-skip intent (`detached-build.ts:157-159`).
+### 5.2 Fallback loops reuse the sentinel without changing legal fallback semantics
 
-This is MINOR because it requires malformed hand-built derived state and the fallback domain; no compliant `evaluate` result is implicated. Replace the skips with the same `memberSite`/sentinel path used by the specified algorithm.
+- For present members, replacing the hand-built `{ node: member, valueNode: memberValue }` object with `memberSite(…)` returns the same pair. The only behavioral delta is for an absent member/value entry, where `memberSite` throws its pre-existing `DerivedInvariantError` (`detached-build.ts:387-394`) instead of skipping or eventually dereferencing `firstIssue!`.
+- Evaluator-produced member arrays are dense and index-aligned because both sides use `t.members.map(...)` (`evaluate.ts:121-126` and `:312-320`). Legal-baseline writes therefore do not reach the new throw condition.
+- Declaration-order iteration, first-success/first-value return, first-real-issue retention, and F6/ROOT messages remain unchanged (`detached-build.ts:155-165`, `:247-256`). No cross-member retry was added.
+- SA8 O-5 separately records the pre-existing zero-member hand-built-union `TypeError` (`task_issue-486_conflict_report.md:80`). That empty-array behavior is not introduced or worsened by this delta and is not silently presented as fixed.
 
-### SA9-m4 — MINOR — the detached-builder header says all six caller files have zero diff
+### 5.3 Error placement, channels, lifecycle, and locks remain intact
 
-`packages/doc-runtime/src/detached-build.ts:109-112` says the unchanged `buildTopEntries` signature implies “六个调用方零 diff”. In the actual committed diff, caller files `materialize.ts` and `mutation.ts` are modified (for allowed comments/navigation work), even though all six **call expressions** remain unchanged.
+- `DerivedInvariantError` remains the package-internal sentinel in `fatal.ts:43-53`; `fatal.ts` has zero diff. The two revised paths reuse existing throws rather than adding a class, code, or `DOCRT-*` member.
+- Existing dispatch remains unchanged: mutation catch maps the sentinel to E204 and other exceptions to E205 (`mutation.ts:227-237`); materialize/replace retain their catches (`materialize.ts:149-163`, `replace.ts:144-160`); schema-replace retains E204 versus E206 (`schema-replace.ts:255-279`). `UnionViewMismatchError` is still thrown only by `resolveNode` (`mutation.ts:697-716`), and `navOrReject` still catches only that subclass (`mutation-local.ts:107-125`).
+- D-1's plain-`Error` pre-check still precedes `normalizeSite` (`detached-build.ts:143-152`). The new throws remain in detached preparation before `transactGuarded` (`mutation.ts:154-181`, `materialize.ts:103-116`), so zero-write and detached-GC lifecycle placement are unchanged.
+- The whole committed test delta contains only A-6 plus the two new files. A-6 is **+74/−0**; its existing pass-through instrumentation at `issue-237-path-localized-validation-red.test.ts:56-97` is untouched. All zero-flip locks, including the namespace-runtime SA7 δ lock, have zero diff.
 
-SA8 already made this distinction explicitly at `wiki/raw/task_issue-486_conflict_report.md:49`, but the delivered header retains the overbroad wording. Change it to “六个调用行逐字不变” (or equivalent); do not claim caller-file zero diff.
+## 6. Current finding
 
-### SA9-m5 — MINOR — §4.3's `rootEntries` pseudocode still implements only first-constructible selection
+### SA9-m6 — MINOR — code still accepts `plain` + scalar-like pairs outside the documented closed list
 
-In `wiki/raw/task_doc-runtime-materialize-root_design.md:404-418`, the ROOT-union loop recursively tries members and returns the first `ok`; it contains no value tree, `pickUnionMember`, or value-legality branch. Nevertheless, the newly written line `:413` labels that return “首个按值合法成员胜” and mentions the fallback. The actual two-stage algorithm is correctly recorded in §4.4 and R2.5, but §4.3's local code/comment pair is internally inconsistent.
+**Evidence:** `detached-build.ts:331-336` says the only accepted pairs are `(map,object)`, `(array,array)`, `(xml-fragment,xml)`, `(leaf, scalar|enum|pattern|int|range|union)`, `(plain,array)`, and `(union,union)`, with every other combination throwing. The design repeats that closed list (`task_issue-486_design.md:266-270`). However, the shared `case 'leaf': case 'plain':` guard at `detached-build.ts:358-370` tests `value.kind === 'scalar' || 'enum' || 'pattern' || 'int' || 'range'` **without restricting those five disjuncts to `structure.kind === 'leaf'`**.
 
-This was an intentional line-note-only write-back in the design specification and SA4 accepted that scope (`task_issue-486_sa4_review.md:250`), so it is not an acceptance blocker. As a lasting design record, however, mark the block as historical and point to R2.5, or update the pseudocode to show the value-driven branch before the legacy fallback loop.
+A static counterexample is therefore `{ node: { kind:'plain' }, valueNode: { kind:'scalar', type:'string' } }`: it returns `{ kind:'plain', … }` at `:369` instead of throwing at `:383`. The same applies to `plain` paired with `enum`, `pattern`, `int`, or `range`. This also qualifies the second commit's broad claim that the docblock/design closed set is fully reunited with the code.
 
-## 4. Standards checks that passed
+**Why MINOR:** these pairs are not producible by compliant `evaluate`: legal `plain` is a `YPlainArray` terminal and its resolved value side is always `array` (`evaluate.ts:139-140`, `:223-229`, `:327-328`; `detached-build.ts:344-347`). No compliant caller or legal-baseline write is misclassified. This is the same hand-built-only documentation/defensive-posture class as iteration-0 m2, not a MAJOR runtime regression.
 
-### 4.1 Repository and module contract
+**Resolution / falsification:** either guard all five scalar-like disjuncts with `structure.kind === 'leaf'` as well, leaving only `(plain,array)` for `plain`, or explicitly register the additional hand-built-only defensive acceptance in both the docblock and design §7.3. The finding is falsified when code and both texts agree on those pairs. It does not block this approval. If a post-`c20a36e` production edit is chosen, B14 requires another final-diff SA8 recheck.
 
-- **No new public API:** `packages/doc-runtime/src/index.ts` has zero committed diff and its complete export list (`index.ts:13-68`) contains none of `BuildSite`, `rootBuildSite`, `resolveBuildSite`, `childBuildSite`, `elementBuildSite`, or `navigateLiveForSet`. The new exports remain package-internal modules, consistent with the existing `@internal` pattern and `packages/doc-runtime/AGENTS.md:14`.
-- **Detached lifecycle / zero-write:** new member selection and site walking occur during preparation (`detached-build.ts:178-260`, `:398-477`; `mutation-local.ts:295-317`, `:567-627`), before `transactGuarded` at `mutation.ts:154-182`. No live writable ROOT/prepared state is exposed.
-- **Single source / parallel mechanisms:** production union choice is centralized in `pickUnionMember` (`detached-build.ts:396-404`) and shared by builder, ROOT builder, and walker. Navigation shares `navigateSteps` rather than acquiring a second navigation implementation (`mutation.ts:531-611`). The helper independently implements an acceptance oracle through public data/API, deliberately avoiding production-internal imports.
-- **Error-class placement:** the implementation reuses `DerivedInvariantError` from `fatal.ts`; it introduces no new public error class, stable code, or `DOCRT-*` code. The D-1 plain-`Error` pre-check remains at `detached-build.ts:142-151`, before `normalizeSite`, preserving the registered E200/E206 channels.
-- **Lifecycle symmetry:** no new listener, registry, background task, persistent resource, or start/stop ownership is introduced. Detached failures remain garbage-collectable and unintegrated.
-- **Dead code:** the non-root `prepareCommit` branches remain only as the explicitly registered R-dead surface and receive minimal compilation adaptations (`mutation.ts:432-491`). The parity/walker fallbacks are deliberate registered defenses, not silently introduced replacement lifecycle machinery. SA9-m3 records their guard-quality issue.
+## 7. Final-tree standards checks
 
-### 4.2 D-1 deviation and registered follow-ups
+### 7.1 Public surface, module ownership, and architecture
 
-- The delivered source implements exactly the registered order: resolve/unwrap the ROOT structure, reject non-map/non-union with the old plain error, then normalize (`detached-build.ts:142-151`). The same order and rationale appear in design §7.5 (`task_issue-486_design.md:300-308`) and R2.5 (`task_doc-runtime-materialize-root_design.md:1040-1042`). Legal map/union behavior remains value-driven.
-- Registration comment `7314137827` states the same D-1 rationale and E200/E206 preservation. The source, design, R2.5 block, SA3 report, and comment are consistent.
-- The comment's R-batch text matches design §13.3 (`task_issue-486_design.md:679-687`), including the isolated-proposed versus composed-boundary distinction and the single-operation-chain limitation. R-legacy, R-dead, R-absent-intermediate, and R-ctx likewise match the delivered design/implementation posture. The parent-PR correction correctly identifies materialize-root §4.4 as the content target while leaving the owner baseline unchanged. These are verified registrations, not reopened findings.
+- **No new public API:** `packages/doc-runtime/src/index.ts` has zero committed and zero worktree diff. Its complete export list (`index.ts:13-68`) contains none of `BuildSite`, `rootBuildSite`, `resolveBuildSite`, `childBuildSite`, `elementBuildSite`, or `navigateLiveForSet`. The new module-level exports are explicitly package-internal, satisfying `packages/doc-runtime/AGENTS.md:14`.
+- **Module responsibilities / single source:** value legality remains delegated to public vfsl `applyMutationAtBoundary` (`detached-build.ts:406-417`); `pickUnionMember` is the shared declaration-order selector (`:396-404`); navigation shares `navigateSteps` (`mutation.ts:531-611`). No second value interpreter or navigation implementation was added, and `packages/vfsl/**` has zero diff.
+- **Detached lifecycle:** selection/site walking occurs during preparation, detached failures remain unintegrated garbage, and installation remains one guarded transaction. No listener, registry, background task, persistent resource, or start/stop ownership was introduced. This satisfies `packages/doc-runtime/AGENTS.md:10-13`.
+- **Frozen dual tracks:** the record/array fast-path gates and legacy S5/S6/S9 surfaces remain unchanged (`mutation-local.ts:327-340`, `:384-393`, `:439-499`; `install-verify.ts` zero diff), consistent with ADR-0033/0034.
 
-### 4.3 Test discipline and helper status
+### 7.2 Test discipline and retained verification evidence
 
-- The new contract asserts public results, extraction/read-back, update counts, bytes, and actual Yjs carrier instances (`issue-486-union-payload-driven-contract.test.ts:113-190` and its cases). It contains no source-file reads, source-grep assertions, `vi` mocks, or active `skip`/`only`/`todo`/`it.fails`.
-- The modified A-6 diff is **+74/−0**: fixture/case additions plus the helper call at `issue-237-path-localized-validation-red.test.ts:645-649`. Its pre-existing pass-through instrumentation at `:56-97` is unchanged and does not replace the subject with a fake; the new helper's `applyMutationAtBoundary` call remains the real public VFSL implementation.
-- `issue-486-carrier-topology-helper.ts:39-42` imports only `vitest`, `yjs`, and `@nomicore/vfsl`; there is no doc-runtime internal import. Its topology walk is an external behavioral oracle over public derived data and Yjs instances.
-- The helper basename does not match root Vitest's collected `packages/*/test/**/*.test.ts` pattern (`vitest.config.ts:14-21`), so it is a helper, not a collected test file. It is still compiled because `packages/doc-runtime/tsconfig.json:3` includes `test/**/*.ts`.
-- Active-pattern searches over all three delivered test files returned no `skip`/`only`/`todo`/`it.fails`; the two new files also returned no mock/process/source-read matches.
+- The new contract asserts public return values, extraction/read-back, update counts, state bytes, and actual Yjs carrier instances. The two new files contain no source reads/source-grep assertions, `vi` mocks, or active `skip`/`only`/`todo`/`it.fails`; the A-6 file also has no active forbidden test API.
+- `issue-486-carrier-topology-helper.ts:39-42` imports only `vitest`, `yjs`, and public `@nomicore/vfsl`; there is no doc-runtime internal import. The contract's doc-runtime imports are exclusively `../src/index.js` (`issue-486-union-payload-driven-contract.test.ts:24-30`).
+- The helper basename is not matched by root Vitest's `packages/*/test/**/*.test.ts` collection (`vitest.config.ts:14-21`), while doc-runtime `tsconfig.json:3` still compiles `test/**/*.ts`.
+- I did not rerun gates. Retained iteration-2 evidence records contract **25/25**, A-6 **69/69**, root typecheck exit 0, and root test **496 files / 6123 tests / 0 Type Errors**. The log summaries corroborate those numbers. The filtered doc-runtime run has 44/44 files and 994/994 tests passing with four `ws-replication` source errors; the read-only base run has the identical four file/line errors and 43/43 files, 955/955 tests, while the authoritative root run is clean. No lock was edited to accommodate that noise.
 
-### 4.4 Commit, release, generated output, and scope hygiene
+### 7.3 Scope, release, and commit hygiene
 
-- The commit has parent exactly `c3ea497` and contains exactly **20 paths**: the 11 ALLOW implementation paths (six source files, package manifest, three test files, and the materialize design record) plus nine #486 pipeline/brief artifacts. No extra path is present.
-- Zero committed diff was confirmed for `docs/adr/`, `packages/vfsl/**`, `src/index.ts`, `install-verify.ts`, `replace.ts`, `create-initial-document.ts`, `schema-replace.ts`, `fatal.ts`, `pnpm-lock.yaml`, and root `package.json`.
-- `packages/doc-runtime/package.json:3` is exactly `0.3.2`; its committed diff is only `0.3.1 → 0.3.2`. Consumers remain `workspace:*` at `packages/namespace-runtime/package.json:22`, `packages/namespace-registry/package.json:25`, and `apps/yjs-server/package.json:20`.
-- `git diff --check c3ea497..17b3237` returned no violations. The commit message uses `Refs #483`, not a closing keyword.
-- No generated `dist`/domain output, lockfile regeneration, probe, `.mabf`, or marker file appears in the delivery. Repository glob checks found no `.mabf*` or doc-runtime probe leftover. No untracked delivery leftovers were present at the initial status check.
-- No remote ref contained `17b3237`, `git ls-remote --heads origin mabf/issue-486` returned empty, and the local branch merely tracks the parent PR branch while ahead by one. Nothing was pushed by this review.
+- The final range has exactly **22 paths**: the 11 implementation/design-record paths and 11 #486 pipeline artifacts. The second commit has exactly the expected eight paths. No out-of-scope production, generated output, lockfile, or downstream path appears.
+- The zero-diff set was checked over both the committed range and current tracked+untracked status: `docs/**`, `CONTEXT.md`, `domains/**`, `packages/vfsl/**`, namespace runtime/registry, apps, root `package.json`, `pnpm-lock.yaml`, doc-runtime `AGENTS.md`/`tsconfig.json`, `src/index.ts`, `install-verify.ts`, `fatal.ts`, `replace.ts`, `create-initial-document.ts`, `schema-replace.ts`, and the named read/window/transaction/resolve/XML files are all empty.
+- `packages/doc-runtime/package.json:3` is exactly `0.3.2`; the committed manifest diff is exactly one removal plus one addition (`0.3.1 → 0.3.2`). Consumers remain `workspace:*` at `packages/namespace-runtime/package.json:22`, `packages/namespace-registry/package.json:25`, and `apps/yjs-server/package.json:20`.
+- `git diff --check c3ea497..c20a36e` exits 0. Parentage is exactly `c3ea497 → 17b3237 → c20a36e`. Both messages use `Refs #483` and contain no `Closes`/`Fixes`/`Resolves` keyword.
+- No `.mabf*` or probe leftover and no new REPORT file exists in the delivery. The tracked root `REPORT.md` predates this range and has zero diff. No generated `dist` or domain output was added.
+- `gh pr list --head mabf/issue-486 --state all` is empty; `git ls-remote --heads origin mabf/issue-486` is empty; the GitHub commit query for `c20a36e` returns “No commit found” (HTTP 422). Local containment shows only `mabf/issue-486`. Nothing was pushed by this review.
 
-### 4.5 D6 comment/write-back quality
+### 7.4 Documentation write-back, cost wording, registration, and D-1
 
-Apart from SA9-m4/m5:
+- The current design and shipped record qualify every operative `≤2×` statement as **per-union local**, state fixed-schema asymptotic equivalence, and expressly disclaim a global ratio over arbitrary nesting (`task_issue-486_design.md:363-375`; `task_doc-runtime-materialize-root_design.md:508-515`). R2.5's revision table mirrors that wording (`:1053-1056`). There is no surviving global ≤2× claim in the operative text; remaining mentions in old reviews are historical findings or explicit negations. This is consistent with ADR-0007 clause 7's asymptotic model (`docs/adr/0007-logical-validation-and-yjs-runtime-bridge.md:121-124`).
+- D5's zero-ADR disposition remains correct: the change restores value-driven correct detached construction and set-target semantics rather than amending a normative contract. `docs/AGENTS.md:5` makes `wiki/raw/` evidence rather than normative law; the required materialize record and source-comment write-backs are present. Apart from m6, the checked header/comment narratives match the implementation.
+- Registration comment `7314137827` accurately retains R-batch, R-legacy, R-dead, R-absent-intermediate, R-ctx, the single-operation-chain AC2 limitation, and the materialize-root §4.4 pointer correction. Its `17b3237` pointer is a historical registration made before the remediation commit; SA8 marks refreshing that pointer to `c20a36e` as non-blocking. It is not a contradictory claim that `17b3237` is the final HEAD.
+- D-1 is consistent across source (`detached-build.ts:143-152`), design (`task_issue-486_design.md:300-306`), R2.5 (`task_doc-runtime-materialize-root_design.md:1049-1051`), and the registration comment. The existing E200/E206 channels are visible at `replace.ts:144-160` and `schema-replace.ts:255-279`; the SA7 δ lock at `runtime-replace-schema-sa7-dynamic.test.ts:640-699` is untouched.
 
-- `extract.ts:439-444` now correctly distinguishes walk-side absent absorption from the historical terminal-live E205 route and records that route's closure.
-- `carrier.ts:17-25` and `:38-40` consistently describe the same closure.
-- `materialize.ts:25-27` accurately states first value-legal selection, declaration-order/fallback behavior, no cross-member retry, and first-real-issue retention.
-- `detached-build.ts:28-35` accurately summarizes value-driven construction, the public VFSL legality oracle, no discriminator read, no cross-member retry, and invariant-error placement.
-- Decision-table D5 (`task_doc-runtime-materialize-root_design.md:46`), §4.4 (`:447-506`), and R2.5 (`:1018-1060`) consistently record value-legality selection, declaration-order tie-break, parity fallback, no retry, lifecycle disposal, and zero ADR revision.
+## 8. Final routing
 
-## 5. Final routing
-
-**Reject for SA9-M1 only.** No code rollback is prescribed by that finding; the required closure is the final-diff SA8 conflict recheck mandated by B14. SA9-m1…m5 remain non-blocking cleanup items and do not independently prevent approval after the mandatory gate is satisfied.
+**Approve.** SA9-M1 and all five iteration-0 MINOR findings have explicit delivered closures. The final production increment preserves legal-baseline behavior, sentinel ownership, detached/zero-write placement, public API, frozen paths, and zero-flip locks. SA9-m6 is a non-blocking hand-built-only docblock/guard mismatch and does not justify another rejection or a new conflict recheck by itself. No Owner feedback mapping is outstanding because the sole issue comment is the Controller registration.
