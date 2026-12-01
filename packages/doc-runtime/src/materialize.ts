@@ -22,8 +22,9 @@
  * - 按快照键迭代（D9）：封闭 map 形快照键查不到声明字段 = 单 issue「拒绝静默丢键」；
  *   undefined 值视同缺席（present 惯例）；Record 形判定 = 单字段 '<key>'（与 extract
  *   同款约定）；键写入一律经 defineProperty（own '__proto__' 键不落原型）。
- * - union 构造试验（D5/§4.4）：递归构造尝试、首个成功成员胜、无软拒概念；全拒 → 单
- *   issue 附声明序首真 issue 摘要（R2-M2，对齐 extract walkUnion「首真 issue」纪律）。
+ * - union 构造试验（D5/§4.4）：声明序首个按值合法成员胜（issue #486；无合法成员回落首个
+ *   成功 + parity 锚——合法基线不可达）；选中成员构造失败直接返回该 issue、无软拒概念；
+ *   全拒 → 单 issue 附声明序首真 issue 摘要（R2-M2，对齐 extract walkUnion「首真 issue」纪律）。
  * - copyJsonDomain（D6/§4.5）：leaf 与 plain 同支；六词同表（bigint / non-finite number /
  *   undefined（数组元素）/ non-plain object / function / symbol + 内嵌 Y 类型载体词）——
  *   INV-9 往返域对称：extract 读侧拒绝的值，写侧同表拒绝；一切容器重建新实例（INV-7
