@@ -14,21 +14,25 @@
  * - Record 形 map 成员（`fields` 单字段 `'<key>'`）无「缺失」概念，试验 = 直接 walk
  *   （键集即在场集，§4.5.1 第二步，SA2 #1）——`'<key>'` 是字面段名而非可缺席字段，
  *   按「缺必填」字面实现会对任何真实 Y.Map 恒软拒、违反 ADR-0003 any-of；
- * - 提交层仲裁（§4.5.2）：首个接受者胜（声明序，INV-8）；全拒 → 声明序首个真 issue；
- *   全软拒 → 回退成员 0（本文件不锚定全软拒——21 用例既有覆盖由 SA3 保证）；
+ * - 提交层仲裁（§4.5.2）：**issue #482 起改为键空间并集深合并**——试验全部成员，合并
+ *   所有结构接受成员的快照视角（owner 2026-12-01 裁决 ①②）；全拒 → 声明序首个真 issue；
+ *   全软拒 → 回退成员 0（非法数据仲裁面零翻转）。原「首个接受者胜」仲裁仅保留于
+ *   ≥1 接受路径不再适用的出口（#482 契约测试 `issue-482-union-extract-deep-merge-contract`
+ *   锚定合法数据无损与声明序无关性）；
  * - 未知键在封闭 map 成员内不报不进快照（D4，与 21 用例同契约）。
  *
  * 断言全部锚定公共接缝 `extractYjsSnapshot` 的可观测输出；`actual !== 'internal'`
  * 为 E100 误分类回归守卫（SA2 红线 4：TypeError→E100 绝非预期）。
  *
- * 红灯现状（构造性红灯，与冻结 21 用例同构）：`../src/index.js` 尚不存在（新包无 src），
- * 本文件静态 import 即失败——vitest 报告 Failed to resolve import，全部用例红。
+ * 现状（R2.4 / issue #482 起）：本文件原「构造性红灯」段落（`../src/index.js` 尚不存在、
+ * 静态 import 即失败）是 #73 建包期记录，已随实现落地失效；断言面自 R2 起冻结，仅
+ * 「声明序前者胜」两处投影期望经 owner 2026-12-01 裁决①②修订为键空间并集（见用例内注）。
  */
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { evaluate, parseVfsl } from '@nomicore/vfsl';
 import type { DerivedSchema } from '@nomicore/vfsl';
-// 构造性红灯：新包 src 尚不存在，本 import 在 vitest 收集阶段即失败（全用例红）。
+// 公共接缝：断言只消费 extractYjsSnapshot 的可观测输出（不读源码/不做文本断言）。
 import { extractYjsSnapshot } from '../src/index.js';
 
 interface ExtractIssue {
@@ -96,24 +100,28 @@ describe('extractYjsSnapshot — union 试验：Record 形成员（SA2 #1 红线
     expect(snapshot).toEqual({ x: 'hello', b: 'plainstring' });
   });
 
-  it('Record 与对象成员均可接受时声明序前者（Record）胜（红线 1b：Record/对象仲裁锚）', () => {
+  it('Record 与对象成员均可接受 → 并集含 Record 动态键（#482：声明序不再改变投影）', () => {
     const derived = derivedOf('type ROOT = Record<string, YLeaf<string>> | { a: YLeaf<string>; extra?: YLeaf<string> };');
     const doc = new Y.Doc();
     const root = doc.getMap('ROOT');
     root.set('a', 'x');
     root.set('k', 'y'); // 对象成员视角：未知键 k 被跳过 → snapshot {a}；Record 视角：k 保留 → {a, k}
     const snapshot = expectOkSnapshot(extractYjsSnapshot(derived, doc));
-    expect(snapshot).toEqual({ a: 'x', k: 'y' }); // k 在场 = Record 视角胜出（声明序前者）
+    expect(snapshot).toEqual({ a: 'x', k: 'y' }); // #482 键空间并集：k 由 Record 成员视角声明
   });
 
-  it('声明序反向：对象成员在前时前者（对象）胜，未知键被跳过', () => {
+  it('声明序反向：两成员均可接受 → 键空间并集（#482 修订：Record 视角的 k 不再被对象视角短路丢弃）', () => {
     const derived = derivedOf('type ROOT = { a: YLeaf<string>; extra?: YLeaf<string> } | Record<string, YLeaf<string>>;');
     const doc = new Y.Doc();
     const root = doc.getMap('ROOT');
     root.set('a', 'x');
     root.set('k', 'y');
     const snapshot = expectOkSnapshot(extractYjsSnapshot(derived, doc));
-    expect(snapshot).toEqual({ a: 'x' }); // 对象成员胜：k 是封闭对象未知键 → 不报不进快照（D4）
+    // issue #482（owner 2026-12-01 裁决 ①/②）：walkUnion 试验全部成员并深合并 ≥1 接受
+    // 成员的快照视角——Record 成员视角声明了动态键 k（联合键空间 = 所有成员字段并集），
+    // 不再因对象成员声明序在前而短路丢弃。原「声明序前者胜、未知键被跳过」断言属
+    // 首个接受者胜语义，随本裁决废止（本行为变更已被 #482 契约测试锚定）。
+    expect(snapshot).toEqual({ a: 'x', k: 'y' });
   });
 
   it('any-of 载体分流：Record 成员拒（b 为 Y.Array 落 leaf 位），对象成员接受 → ok:true', () => {

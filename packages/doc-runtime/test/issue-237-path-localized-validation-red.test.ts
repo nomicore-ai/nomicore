@@ -102,6 +102,51 @@ const TEXT_LIB_ITEM_UNION =
   'type Item = { name: string; qty: number };\n'
   + 'type ROOT = { target: { value: number; note?: string }; library: YArray<Item> | YArray<string> };';
 
+/**
+ * issue #482 A-6 增补 fixture（owner 2026-12-01 裁决；AC「A-6 行为等价矩阵新增 #482
+ * 场景（含嵌套用例与两种声明序）」）：union 键空间并集（深合并）提取修复后，union 边界
+ * 增量判定仍须与「完整 proposed ROOT 全量校验」等价。
+ *
+ * HEAD 6517fa4 现状：这些用例的基线本身即红——`walkUnion` 首个接受者胜使真实成员
+ * （other / failed enrichment / dims.radius / items.y）声明序在后时快照丢字段，
+ * `expectValidBaseline` 的 extract+全量校验失败；修复后应转绿（含零 `it.fails`/skip/only）。
+ */
+const TEXT_482_CONTENT = `type Enrichment =
+  | { status: "done"; summary?: string; at: number }
+  | { status: "failed"; reason: string; at: number }
+  | { status: "skipped"; at: number };
+type Content =
+  | { kind: "text"; text: string }
+  | { kind: "image"; mediaId: string; enrichment?: Enrichment }
+  | { kind: "system"; text?: string }
+  | { kind: "other"; rawType: string };
+type Message = YMap<{ seq: number; content: Content }>;
+type ROOT = YMap<{ messages: Record<string, Message> }>;
+`;
+
+const TEXT_482_NESTED_RECT_FIRST = `type Shape =
+  | { kind: "rect"; dims: { w: number; h: number } }
+  | { kind: "circle"; dims: { radius: number } };
+type ROOT = YMap<{ shape: Shape }>;
+`;
+
+const TEXT_482_NESTED_CIRCLE_FIRST = `type Shape =
+  | { kind: "circle"; dims: { radius: number } }
+  | { kind: "rect"; dims: { w: number; h: number } };
+type ROOT = YMap<{ shape: Shape }>;
+`;
+
+const TEXT_482_NESTED_ARRAY_A_FIRST = `type Part =
+  | { kind: "a"; items: { x: number }[] }
+  | { kind: "b"; items: { y: number }[] };
+type ROOT = YMap<{ part: Part }>;
+`;
+
+/** #482 content fixture 的合法 ROOT seed 包装。 */
+function root482Content(content: unknown): unknown {
+  return { messages: { m1: { seq: 1, content } } };
+}
+
 function derivedOf(text: string): DerivedSchema {
   const parsed = parseVfsl(text);
   if (!parsed.ok) throw new Error(`前置 parseVfsl 失败（fixture 缺陷）：${JSON.stringify(parsed.issues)}`);
@@ -379,9 +424,9 @@ describe('A-5【绿锁定】批量 array-insert / array-delete 一次整体判�
   });
 });
 
-// ═══════════════════════ A-6【绿锁定】行为等价：增量判定 ≡ 完整 proposed ROOT 全量校验 ═══════════════════════
+// ═══════════════════════ A-6【绿锁定 / #482 增补】行为等价：增量判定 ≡ 完整 proposed ROOT 全量校验 ═══════════════════════
 
-describe('A-6【绿锁定】行为等价（ADR-0007 明文前置）：相同合法 base/mutation 上，增量判定 ≡「构造完整 proposed ROOT 后 validateLogicalSnapshot 全量校验」', () => {
+describe('A-6【绿锁定 / #482 增补】行为等价（ADR-0007 明文前置）：相同合法 base/mutation 上，增量判定 ≡「构造完整 proposed ROOT 后 validateLogicalSnapshot 全量校验」', () => {
   interface EquivCase {
     name: string;
     text: string;
@@ -486,6 +531,20 @@ describe('A-6【绿锁定】行为等价（ADR-0007 明文前置）：相同合�
     { name: '嵌套具名引用两层下钻 set（ref 链解析）', text: 'type Inner = { v: number; label?: string };\ntype Outer = { inner: Inner; note: string };\ntype ROOT = { box: Outer; n: number };', seed: { box: { inner: { v: 1 }, note: 'x' }, n: 0 }, mutation: { op: 'set', path: ['box', 'inner', 'v'], value: 9 } },
     { name: '嵌套具名引用 + optional 下钻 delete', text: 'type Inner = { v: number; label?: string };\ntype Outer = { inner: Inner; note: string };\ntype ROOT = { box: Outer; n: number };', seed: { box: { inner: { v: 1, label: 'l' }, note: 'x' }, n: 0 }, mutation: { op: 'delete', path: ['box', 'inner', 'label'] } },
     { name: '空路径 set（整体替换 = 唯一合法全量形态，行为等价不破）', text: 'type ROOT = { target: { value: number }; tag: string };', seed: { target: { value: 1 }, tag: 'x' }, mutation: { op: 'set', path: [], value: { target: { value: 2 }, tag: 'y' } } },
+    // —— issue #482 A-6 增补（HEAD 红 → 修复后绿；见 fixture 注释）——
+    { name: '#482 union 真实成员字段 set（other.rawType，真实成员声明序在后）', text: TEXT_482_CONTENT, seed: root482Content({ kind: 'other', rawType: '1' }), mutation: { op: 'set', path: ['messages', 'm1', 'content', 'rawType'], value: '2' } },
+    { name: '#482 union 整体 set（合法 other 值）', text: TEXT_482_CONTENT, seed: root482Content({ kind: 'other', rawType: '1' }), mutation: { op: 'set', path: ['messages', 'm1', 'content'], value: { kind: 'other', rawType: '7' } } },
+    { name: '#482 嵌套 union 成员字段 set（image + failed enrichment.reason）', text: TEXT_482_CONTENT, seed: root482Content({ kind: 'image', mediaId: 'x', enrichment: { status: 'failed', reason: 'r', at: 1 } }), mutation: { op: 'set', path: ['messages', 'm1', 'content', 'enrichment', 'reason'], value: 'r2' } },
+    { name: '#482 嵌套同名异形 dims.radius set（rect-first，circle 数据）', text: TEXT_482_NESTED_RECT_FIRST, seed: { shape: { kind: 'circle', dims: { radius: 1 } } }, mutation: { op: 'set', path: ['shape', 'dims', 'radius'], value: 2 } },
+    { name: '#482 嵌套同名异形 dims.radius set（circle-first，circle 数据）', text: TEXT_482_NESTED_CIRCLE_FIRST, seed: { shape: { kind: 'circle', dims: { radius: 1 } } }, mutation: { op: 'set', path: ['shape', 'dims', 'radius'], value: 2 } },
+    { name: '#482 嵌套数组元素成员字段 set（a-first，b 数据 items[0].y）', text: TEXT_482_NESTED_ARRAY_A_FIRST, seed: { part: { kind: 'b', items: [{ y: 1 }] } }, mutation: { op: 'set', path: ['part', 'items', 0, 'y'], value: 2 } },
+    { name: '#482 判别字段改为其他成员字面量（other→system，proposed 非法 → 拒绝）', text: TEXT_482_CONTENT, seed: root482Content({ kind: 'other', rawType: '1' }), mutation: { op: 'set', path: ['messages', 'm1', 'content', 'kind'], value: 'system' } },
+    // —— issue #482 A-6 增补（SA1 设计 §13.2 B：审计裁决 R-2/R-3/R-6/R-12/R-13 等价锚）——
+    { name: '#482 Record|封闭 union map 位 set 新动态键（封闭成员在前、live 已含动态键；HEAD E204）', text: 'type ROOT = { u: { a: string } | Record<string, string> };', seed: { u: { a: 'x', k0: 'z' } }, mutation: { op: 'set', path: ['u', 'k1'], value: 'y' } },
+    { name: '#482 union 数组目标 array-insert 异形元素（{x}[] 在前，{y} 数据；HEAD 400 误拒）', text: 'type ROOT = { items: { x: number }[] | { y: number }[] };', seed: { items: [{ y: 1 }] }, mutation: { op: 'array-insert', path: ['items'], index: 1, values: [{ y: 2 }] } },
+    { name: '#482 全可选兄弟成员同视角歧义 set 另一成员 optional 字段（HEAD E204；审计裁决 R-6）', text: 'type ROOT = { content: { kind: "a"; x?: string } | { kind: "b"; y?: string } };', seed: { content: { kind: 'b' } }, mutation: { op: 'set', path: ['content', 'y'], value: 'v' } },
+    { name: '#482 嵌套 union ref 成员（Content = Inner | C，Inner = A | B）set C 成员字段（HEAD E204 递归内提前抛出；审计裁决 R-12）', text: 'type Inner = { kind: "a"; x?: string } | { kind: "b"; y?: string };\ntype Content = Inner | { kind: "c"; z: string };\ntype ROOT = { content: Content };', seed: { content: { kind: 'c', z: 'v' } }, mutation: { op: 'set', path: ['content', 'z'], value: 'w' } },
+    { name: '#482 数值段步入 union 数组、元素全可选同视角歧义 set u.0.y（HEAD E204；审计裁决 R-13）', text: 'type ROOT = { u: { x?: number }[] | { y?: number }[] };', seed: { u: [{}] }, mutation: { op: 'set', path: ['u', 0, 'y'], value: 1 } },
   ];
 
   for (const c of CASES) {
