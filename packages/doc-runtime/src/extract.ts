@@ -436,8 +436,11 @@ function mismatch(path: Array<string | number>, expected: string, live: unknown)
 export function carrierMismatchIssue(path: Array<string | number>, expected: string, live: unknown): ExtractIssue {
   const actual = carrierOf(live);
   if (actual === null) {
-    // 不可达态（D9①）：undefined 被 D4 先行拦截、function/symbol 直接位 set 期即抛、
-    // AbstractType 第五类变体公共写入路径造不出——到达即实现/环境缺陷信号
+    // 不可达态（D9①）：walk 侧 undefined 由 D4 先行拦截（get()===undefined 视同缺席）、
+    // function/symbol 直接位 set 期即抛、AbstractType 第五类变体公共写入路径造不出——
+    // 到达即实现/环境缺陷信号。
+    // issue #486 修正：换根导航**终点** live 缺席曾可到达此处（#483 (F) → E205）；自 #486
+    // 起 set 终点不做视角匹配（mutation.ts navigateLiveForSet 不读终点旧值），该入口已封闭。
     throw new Error('载体判定不可达态（carrierOf 返回 null）');
   }
   return makeIssue(path, expected, actual);

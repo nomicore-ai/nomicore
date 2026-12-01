@@ -17,6 +17,7 @@ export type CarrierName = 'Y.Map' | 'Y.Array' | 'Y.XmlFragment' | 'Y.Text' | 'pl
 /**
  * 粗判 live 值的实际载体。返回 null = 不可达态（调用方按崩溃边界处理，D9①）：
  * - undefined：walk 的缺失检测先行（D4：get()===undefined 视同缺席），到不了载体判定；
+ *   换根导航终点的 undefined 由 issue #486 D3(b)（navigateLiveForSet 不读终点旧值）封闭；
  * - function / symbol：直接 leaf/plain 位不可达（yjs set 期即抛 "Unexpected content
  *   type"）；但可经 plain 容器（数组元素/对象值）内嵌进入 doc——内嵌路由由
  *   copyPlainValue 尾分支捕获（§4.6），本函数对它们返回 null 即「非载体词可名状」；
@@ -34,7 +35,9 @@ export function carrierOf(v: unknown): CarrierName | null {
     || typeof v === 'boolean' || typeof v === 'bigint'
   ) return 'plain value'; // bigint 归 plain 域（R2/#2）——细判在 copyPlainValue 产真 issue
   if (typeof v === 'object') return 'plain value'; // 含 Array / 普通对象 / Date / 类实例——细判在 §4.6
-  return null; // undefined（D4 先行拦截）+ function/symbol（直接位不可达；内嵌路由经尾分支）
+  // undefined（D4 先行拦截；换根导航终点已由 issue #486 D3(b) navigateLiveForSet 封闭）
+  // + function/symbol（直接位不可达；内嵌路由经尾分支）
+  return null;
 }
 
 /** ROOT 探针结局：仅 Y.Map 可继续提取；异型仅报 issue 用；全失败 = 不可达态 → 崩溃边界。 */

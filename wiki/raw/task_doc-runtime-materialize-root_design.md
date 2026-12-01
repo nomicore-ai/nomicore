@@ -43,7 +43,7 @@ extract 侧永远读不回的脏文档（往返域对称不变式 INV-9，§2.2�
 | D2 | logical 失败 issues **引用零损透传**（不重包装） | AC-1 `toEqual(direct.issues)` 逐条含顺序一致 | 信封/校验族零损透传先例（vfsl index.ts） |
 | D3 | 复用 `carrier.ts` 的 `probeRoot` 四级探针，零修改 | 异型 ROOT 侦测 + 惰性创建语义已被 extract 侧实证冻结 | carrier.ts:52；实测 A10/B15 |
 | D4 | 构造侧形状判定 + **原型守卫**（plain object / Array / string） | Date/类实例经 `unknown`/all-optional 位可达；静默投影 `{}` = 伪降级 | extract R2/#3 同判例；实测 unknown 接受 Date |
-| D5 | union 构造试验 = **递归构造尝试**，首个成功成员胜；**无软拒概念**；判别式死数据 | 必填性是值域概念归 validation；构造只管形状与载体；对齐 extract D5 | ADR-0003 any-of；extract §4.5 |
+| D5 | union 构造试验 = **递归构造尝试**，声明序首个**按值合法**成员胜（值合法性 = vfsl validate 家族经 `derived.values`；无合法成员回落首个可构造 + parity 锚——合法基线不可达）；**无软拒概念**；选中成员构造失败直接返回该 issue；判别式死数据（issue #486 回写，见文末 R2.5） | 必填性是值域概念归 validation；构造只管形状与载体；成员选择由 S6 proposed 边界值驱动（D1 值驱动原则），与 extract 提取（#482 并集深合并）正交 | ADR-0003 any-of；extract §4.5；issue #486 D1/D2/D4 |
 | D6 | leaf/plain 统一 `copyJsonDomain`（extract `copyPlainValue` 的输入向孪生，六词同表） | leaf 与 plain 在 yjs 存储层同载体（extract 同支处理）；往返域对称 | extract.ts:138-141/§4.6；实测 A19 |
 | D7 | XML 结构解析器：文本 span **逐字保留不解码实体**；注释/CDATA/PI 以逐字 XmlText 承载；**attr 值含 `"` 拒绝**；重复 attr last-wins | yjs `toString()` 不转义（A12/A13/A22 实证）——逐字 span 是唯一可再校验的往返策略 | ADR-0003 终态节点；实测 T11 四组 |
 | D8 | 结构 ref 解析器自 extract.ts **纯移动**到共享模块 resolve.ts | 25 行不变量密集件（环守卫先于 memo 命中）复制即漂移 | extract D8（SA2 R2 定稿） |
@@ -410,7 +410,7 @@ function rootEntries(node: StructureNode, snap: unknown, resolve: Resolver): Ent
       const r = rootEntries(member, snap, resolve); // 递归试验成员；成员只允许 map/union 形——
                                                     // 非 map/union 成员落入末尾 throw → E200
                                                     // （R2-M1 定谳：不跳过，见下「R2-M1 定谳」段）
-      if (r.kind === 'ok') return r;               // 首个成功成员胜（实证 T12：两种成员形状各自成功）
+      if (r.kind === 'ok') return r;               // 首个按值合法成员胜（OQ-4：ROOT union 同规）；无合法成员回落首个成功（T12 语义保留于回落分支）
       if (firstIssue === undefined) firstIssue = r.issue;
     }
     return issue([], `联合 ROOT 无可构造成员（全 map 形联合的 ${n.members.length} 个成员均拒；首个失败：${firstIssue!.message}）`);
@@ -444,47 +444,66 @@ Y.Map 实例，实测 A5/A6/B7）。
 
 ### 4.4 D5 union 构造试验语义
 
+> **issue #486 回写（R2.5，2026-12-01）**：成员选择由「首个结构可构造」改为「**声明序首个
+> 按值合法成员**」——值合法性 = vfsl validate 家族经 `derived.values`（公共
+> `applyMutationAtBoundary` 合成边界 set 判定；与 S6 同一解释器 ⇒ parity 构造性成立）；
+> 无合法成员 → 回落声明序首个可构造 + parity 锚（合法基线不可达）；判别式零读取不变；
+> 选中成员构造失败直接返回该 issue（不跨成员重试——下方第 2 点「绝不 fallback 到最接近的
+> 其他成员」保持）。
+
 ```ts
-case 'union': {
-  let firstIssue: MaterializeIssue | undefined;  // 声明序首真 issue（R2-M2：全拒时成员级差异词
-                                                 // 随 message 带出，对齐 extract walkUnion「首真
-                                                 // issue」纪律——SA2 MINOR #2）
-  for (const member of node.members) {           // 成员声明序（INV-8）
-    const r = buildValue(resolve(member), v, path, resolve);
-    if (r.kind === 'value') return r;            // 首个构造成功者胜（any-of + 声明序，对齐 extract §4.5.2）
-    if (firstIssue === undefined) firstIssue = r.issue; // 丢弃的是其余成员的细节，首成员细节保留
+function buildUnion(site, v, path, resolve): BuildResult {
+  const s = normalizeSite(site);                                  // (union, union) 已校验（两树成员数对齐）
+  const i = pickUnionMember(derived, s.valueNode.members, v);     // R-v/R-s：声明序首个 valueLegal 成员
+  if (i !== undefined) {
+    // D2/D4：声明序首个按值合法成员；OQ-6：选中成员构造失败直接返回该 issue（不跨成员重试）
+    return buildValue(derived, memberSite(s, i), v, path, resolve);
   }
-  return issue(path, `联合节点无可构造成员（${renderPath(path)}）：${node.members.length} 个成员的结构形状均不符（首个失败：${firstIssue!.message}）`);
+  // D2 parity 回落（合法基线不可达——P1 锚）：声明序首个可构造成员（保旧 T12 语义）+ F6
+  let firstIssue: MaterializeIssue | undefined;                   // 声明序首真 issue（R2-M2）
+  for (const j of indices) {
+    const r = buildValue(derived, memberSite(s, j), v, path, resolve);
+    if (r.kind === 'value') return r;
+    if (firstIssue === undefined) firstIssue = r.issue;           // 丢弃的是其余成员的细节，首成员细节保留
+  }
+  return issue(path, `联合节点无可构造成员（${renderPath(path)}）：${N} 个成员的结构形状均不符（首个失败：${firstIssue!.message}）`); // F6，文案不变
 }
 ```
 
 与 extract 试验的三点同异（SA2 必攻点，预先落文）：
 
-1. **试验 = 完整递归构造尝试**，失败产物是可丢弃的 detached 垃圾（未集成任何 doc，GC 回收，
-   INV-1 不受影响）。不需要 extract 的「前置载体判定 + 字段序软标记」两步结构——见下条。
-   丢弃的是失败产物与「其余成员」的细节；**声明序首真 issue 的 message 保留并附加进 F6**
-   （R2-M2：形状词 / 未声明键名 / 域违规词不蒸发，排障少走一轮——与 extract walkUnion 全拒时
-   报告首真 issue 的纪律对称）。
+1. **试验 = 完整递归构造尝试**（成员选择 = `pickUnionMember` 声明序首个按值合法成员，issue #486），
+   失败产物是可丢弃的 detached 垃圾（未集成任何 doc，GC 回收，INV-1 不受影响）。不需要 extract
+   的「前置载体判定 + 字段序软标记」两步结构——见下条。丢弃的是失败产物与「其余成员」的细节；
+   **声明序首真 issue 的 message 保留并附加进 F6**（R2-M2：形状词 / 未声明键名 / 域违规词不蒸发，
+   排障少走一轮——与 extract walkUnion 全拒时报告首真 issue 的纪律对称）。
 2. **无软拒概念**。extract 的软拒存在因为读侧无法区分「缺必填」（逻辑域、不报）与「载体错位」
    （结构域、要报）；构造侧**不检查必填性**（必填是值域概念，① 已全量校验），试验只有二值结局
    （构造成功 / 失败），失败原因 = 形状错位 + 值域违规 + 未声明键，全是结构域词汇。这使构造侧
    试验比 extract 简单一个维度，且与 validation 的 any-of 语义精确对齐：**validation 接受的成员
    集合 ⊇ 构造成功的成员集合**（宽域接受 ⊆ 窄域构造，§2.2）——validation 选中的成员若构造失败，
    说明该值在 JSON 域外，响亮拒绝是唯一正确行为（绝不 fallback 到「最接近」的其他成员）。
-3. **判别式（discriminator）是死数据**（对齐 extract D5/INV-4）：成员选择由结构形状试验裁决，
-   `byValue` 跳转表零读取。fixture 实证（原型 T1）：`doc1 = {kind:'text', body, audit}` 的成员
-   选择路径 = image 成员在 `mapEntries` 的未声明键 `body` 处失败（快照键迭代天然提供 extract
-   R2/#5 式的廉价前置裁剪——不需要独立的键集预检 pass，未声明键在迭代第一个异键处即短路）→
-   text 成员成功 → body 落位 `Y.XmlFragment`（U6 断言锚点）。
+   issue #486 起成员选择由值树按值合法性裁决（D2/D4）：选中成员内构造失败**直接返回该 issue**
+   （OQ-6，不跨成员重试——重试会复活「宽容构造选错载体」并违反 D4 声明序）。
+3. **判别式（discriminator）是死数据**（对齐 extract D5/INV-4）：成员选择由**值树按值合法性**
+   裁决（`derived.values` 成员值 schema + `valueLegal` 合成边界 set；issue #486），判别式
+   `byValue` 跳转表零读取（vfsl validate 内部「判别式缓存跳转仅加速静默接受、不改变任何输出」，
+   属既有非契约加速，不是本规则读取）。历史 fixture 实证（原型 T1，R2.5 前为结构试验口径；
+   该 fixture 快照已过 ① validation ⇒ 值合法成员唯一，值驱动后成员选择与 body 落位
+   `Y.XmlFragment` 结论不变——P1 parity）：`doc1 = {kind:'text', body, audit}` 选 text 成员 →
+   body 落位 `Y.XmlFragment`（U6 断言锚点）。
 
 Record 形 union 成员：`mapEntries` 的 Record 分支无「未声明键」概念（一切键都是动态键），试验
-= 直接构造——与 extract R2/#1（Record 形成员试验 = 直接 walk）对称；原型 T13 实证
+= 直接构造——与 extract R2/#1（Record 形成员试验 = 直接 walk）对称；成员选择同样由值合法性
+裁决（Record 成员无封闭键集，值判定按值 schema）。原型 T13 实证
 （`Record<string, YLeaf<string>> | { b: YArray<...> }` 对 `{x:'hello'}` 选 Record 成员产出 Y.Map）。
 
-试验成本：失败成员在**首个异键**（封闭形）或**首个终态形状/域违例**处短路；最坏情形（各成员
-键集对齐、深层终态分歧）为 Σ成员数 × 子树深度的乘积级，需要对抗性构造的 schema+快照组合且必须
-先通过 ①（validation 自身的联合三段算法对同类对抗面有 2×10⁸ 工作预算兜底）；v1 接受该上界并
-在此登记（§4.11）。
+试验成本（issue #486 起）：成员选择 = 每成员 ≤1 次值判定（`applyMutationAtBoundary` 合成边界
+set，O(成员子树)）+ 1 次构造尝试，即 ≤2× 常数（同阶——与 S6 `validateUnion` 对全部成员的
+`contradicts` + `countIssues` 同阶）；构造尝试仍在**首个异键**（封闭形）或**首个终态形状/域
+违例**处短路；最坏情形（各成员键集对齐、深层终态分歧）为 Σ成员数 × 子树深度的乘积级，需要
+对抗性构造的 schema+快照组合且必须先通过 ①（validation 自身的联合三段算法对同类对抗面有
+2×10⁸ 工作预算兜底）；v1 接受该上界并在此登记（§4.11）。
 
 ### 4.5 D6 JSON 域深拷贝（copyJsonDomain——extract copyPlainValue 的输入向孪生）
 
@@ -995,3 +1014,47 @@ R2 修订追加（2026-08-22，SA2 MINOR ×3 落实后自检）：
   union 行、§4.4 union case、§4.3 rootEntries 联合 ROOT 特化、§4.8 F6 行。
 - B 段证据链闭环：§11.1 P 表引用的 B 编号集合（B1/B2/B3/B5/B6/B7/B9/B12/B14/B15）与 §11.2
   映射表行集合相等；「同法可重建」口头承诺已改写为指向映射表，无残留。
+
+### R2.5 发布后修订轮回写：issue #486——union 构造成员选择改为按值合法成员（2026-12-01）
+
+> **2026-12-01 修订轮回写：issue #486（bug）**。触发：本设计 §4.4 的「union 构造试验 = 声明序
+> 首个**结构可构造**成员胜」在**同键异载体**成员组合下选出载体错误的成员——`leaf`/`plain`
+> 对任意 JSON 宽容、成员字段声明序先于值语义，导致 (B1)/(C1)/(E1)/(E2)/(E3)/(D4) 类合法写
+> `ok:true` 但载体错位（plain ↔ Y.Map），后续嵌套写落入 R-7/E204；(A)/(D) 类合法写被 F7 误拒；
+> 缺席 optional union 字段 set 触发 E205。即基线 D1 值驱动原则在 **S7 构造位**（终段/元素/
+> 目标位节点取自导航结果）与 ② builder（`buildUnion`/`rootEntries` 首可构造胜）两处未兑现
+> （#483 缺陷家族；SA6 契约 §5 三极性实测）。本轮回写**非新设计轮**：派生表示 / any-of 语义 /
+> 判别式缓存条款 / 崩溃边界 / 公共 API / ADR 全部零变更；owner 裁决基线 D1–D6 逐条落地（不改）。
+>
+> **回落登记（SA8 B9，必须明示）**：**可检测**的两树分歧形态（值树缺 ROOT 别名 / 构造位 kind
+> 对不齐 / union 成员数不对齐 / 值 ref 缺名或环）→ `DerivedInvariantError` → **E204**
+> （`detached-build.ts normalizeSite` / `rootBuildSite` / 值 ref 解析器；手造派生物专属；与 #237
+> §7.3 L234「手造派生物（structure 非 root / ref 环 / 缺名 / 两树分歧）→ E204」同类，该类零
+> 变化）；**不可检测**的 parity 违反（S6 通过但构造侧 `pickUnionMember === undefined`——两树
+> 同源、同一解释器，合法基线上不可达）→ **回落首个可构造**（基线 D2 owner 裁决：E204 fatal
+> 永久关写 ⇒ 503 代价过高）+ F6 文案不变 + parity 锚 P1（`legalCount > 0`，A-6 全部成功用例
+> 强制）/ P2。回落**不是**把既有 E204 入口改软：HEAD 从未计算值合法性，该状态从未归入 E204；
+> 可检测形态仍 E204；walker（`resolveBuildSite`）侧回落取成员 0（INV-8 声明序确定性），其失败
+> 形态为 `DerivedInvariantError` → E204（P1 不可达）。
+>
+> **实现注记（SA4-m3）**：`rootEntries` 的**结构形态前置判定（R2-M1）先于 `normalizeSite`**，以
+> 保持手造派生物 E200（`materialize`/`replace`）/ E206（`schema-replace`）既有通道；合法形态
+> （map / union）行为与本设计 §4.3 / §4.4 完全一致。
+
+| 修订位置 | 内容摘要 |
+|---|---|
+| §4.4（D5） | 伪代码替换为「声明序首个按值合法成员 → 构造；无合法成员回落首个可构造 + parity 锚；选中成员构造失败直接返回该 issue（OQ-6 不跨成员重试）」；三点同异重写（判别式零读取不变）；Record 成员段同步；试验成本改为「每成员 1 次值判定 + 1 次构造（≤2× 常数）」 |
+| §4.3（rootEntries 行注） | 「首个成功成员胜（实证 T12）」→「首个按值合法成员胜（OQ-4：ROOT union 同规）；无合法成员回落首个成功（T12 语义保留于回落分支）」 |
+| 决策总表 D5 行 | 仲裁列同步改写（值合法成员 / parity 回落 / 不跨成员重试 / 判别式死数据） |
+| `packages/doc-runtime/src/detached-build.ts` | 头注导出面追加 `BuildSite` / `rootBuildSite` / `resolveBuildSite` / `childBuildSite` / `elementBuildSite`（@internal）；`rootEntries` docblock、`buildValue`、`buildUnion` docblock 回写值驱动 |
+| `packages/doc-runtime/src/materialize.ts` | L25-26 头注「首个成功成员胜」→「声明序首个按值合法成员（issue #486；无合法成员回落首个成功 + parity 锚）」 |
+| `packages/doc-runtime/src/extract.ts` / `carrier.ts` | D9① / `carrierOf` undefined 注释修正：换根导航**终点** live 缺席曾可达（(F) → E205），自 #486 起 set 终点不做视角匹配（`navigateLiveForSet` 不读终点旧值），该入口封闭；**提取行为零 diff** |
+
+> **与 #482 R2.4 的关系**：#482 修的是**提取**（`walkUnion` 并集深合并，`extract.ts`），#486 修
+> 的是**构造成员选择**（`buildUnion`/`rootEntries` + S7 构造位）；两者无代码重叠、互不替代。
+> 本设计记录只承载构造侧（② builder）回写；提取设计记录
+> （`task_doc-runtime-extract-yjs-snapshot_design.md`）**不改**。
+>
+> **非新设计轮 / 非方案 C / ADR 零修订**：D2 的按值合法成员是基线 owner 裁决（D1 值驱动原则 +
+> D4 声明序 tie-break）的实现规则，不引入「字段并集超集」方案 C；判别式仍零读取（ADR-0003
+> §3）；`docs/adr/**` 零 diff（D5）。
