@@ -108,7 +108,8 @@ export function rootBuildSite(derived: DerivedSchema): BuildSite {
 
 /** ② 顶层 detached 构造（⑥ scratch 与 prepare 共用；rev2 RD8）：D8 解析器 + rootEntries。
  * 环/缺名 throw → prepare 侧收编 E200；⑥ scratch 侧收编 E201 变体 D（触发类④）。
- * issue #486：内部经 `rootBuildSite` 起双树线程（签名不变 ⇒ 六个调用方零 diff）。 */
+ * issue #486：内部经 `rootBuildSite` 起双树线程（签名不变 ⇒ 六个调用表达式逐字不变；
+ * `materialize.ts`/`mutation.ts` 的允许注释/导航改动不改任一调用表达式）。 */
 export function buildTopEntries(derived: DerivedSchema, snapshot: unknown):
   | { kind: 'ok'; entries: Array<[string, unknown]> }
   | { kind: 'issue'; issue: BuildIssue } {
@@ -155,11 +156,9 @@ function rootEntries(
     if (i !== undefined) return rootEntries(derived, memberSite(n, i), snap, resolve, resolveValue); // D2/D4
     let firstIssue: BuildIssue | undefined; // 声明序首真 issue（R2-M2）
     for (let j = 0; j < n.node.members.length; j++) { // 成员声明序（INV-8）；成员只允许 map/union 形——
-      // 非 map/union 成员落入函数末尾 throw → E200（R2-M1 定谳：不跳过）
-      const member = n.node.members[j];
-      const memberValue = n.valueNode.members[j];
-      if (member === undefined || memberValue === undefined) continue;
-      const r = rootEntries(derived, { node: member, valueNode: memberValue }, snap, resolve, resolveValue);
+      // 非 map/union 成员落入函数末尾 throw → E200（R2-M1 定谳：不跳过）；成员位缺席 =
+      // 两树分歧 → `memberSite` 的 DerivedInvariantError 哨兵（不静默跳过，R2.5）
+      const r = rootEntries(derived, memberSite(n, j), snap, resolve, resolveValue);
       if (r.kind === 'ok') return r; // 回落：首个成功成员胜（实证 T12：两种成员形状各自成功）
       if (firstIssue === undefined) firstIssue = r.issue;
     }
@@ -249,10 +248,8 @@ function buildUnion(
   if (i !== undefined) return buildValue(derived, memberSite(site, i), v, path, resolve, resolveValue);
   let firstIssue: BuildIssue | undefined;
   for (let j = 0; j < site.node.members.length; j++) { // D2 parity 回落（合法基线不可达——P1 锚）
-    const member = site.node.members[j];
-    const memberValue = site.valueNode.members[j];
-    if (member === undefined || memberValue === undefined) continue;
-    const r = buildValue(derived, { node: member, valueNode: memberValue }, v, path, resolve, resolveValue);
+    // 成员位缺席 = 两树分歧 → `memberSite` 的 DerivedInvariantError 哨兵（不静默跳过，R2.5）
+    const r = buildValue(derived, memberSite(site, j), v, path, resolve, resolveValue);
     if (r.kind === 'value') return r; // 首个构造成功者胜（回落分支保留 T12 语义）
     if (firstIssue === undefined) firstIssue = r.issue; // 丢弃的是其余成员的细节，首成员细节保留
   }
@@ -360,10 +357,13 @@ function normalizeSite(
       break;
     case 'leaf':
     case 'plain':
-      // 全标量/全字面量联合折叠（结构侧 leaf / 值侧 union|enum）与 YPlainArray（plain/array）
+      // 全标量/全字面量联合折叠（结构侧 leaf / 值侧 union|enum）与 YPlainArray（plain/array）。
+      // `(plain, union)` 不在允许对表内（docblock/设计 §7.3 闭集）：union 折叠只归 leaf，
+      // 该组合仅手造派生物可达 ⇒ 落入下方 DerivedInvariantError（不可达防御面不扩张）。
       if (
         value.kind === 'scalar' || value.kind === 'enum' || value.kind === 'pattern'
-        || value.kind === 'int' || value.kind === 'range' || value.kind === 'union'
+        || value.kind === 'int' || value.kind === 'range'
+        || (structure.kind === 'leaf' && value.kind === 'union')
         || (structure.kind === 'plain' && value.kind === 'array')
       ) {
         return { kind: structure.kind, node: structure, valueNode: value };

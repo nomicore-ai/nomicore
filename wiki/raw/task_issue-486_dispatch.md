@@ -57,6 +57,76 @@ evidence.
 | 7 | mabf-sa4 | implementation-review | 0 | sa-3671c0bc-7c5b-42a1-81e0-431122c8efa8 | wiki/raw/task_issue-486_sa4_review.md | reviewGroup `rg-486-impl-iter0` — static review of the **uncommitted working-tree diff**: value-driven construction correctness (BuildSite/resolveBuildSite/pickUnionMember/valueLegal/parity fallback/rootEntries), navigation-construction seam separation (B4/B5/B6 verified in the actual diff), test quality & falsifiability (K/N/G mapping, dimension-2 helper m1 `optional` unwrap + m7 `root` unwrap + P1, no grep/mock/new API, lock tests untouched), ALLOW/DENY closure, gate honesty (4 base-identical typecheck-noise failures), and a ruling on SA3 deviation D-1 |
 | 8 | mabf-sa8 | conflict-gate | 0 | sa-fdc4f96f-4451-4e39-aace-25f16873aae1 | wiki/raw/task_issue-486_conflict_report.md + _relevant_decisions.md (rev) | reviewGroup `rg-486-impl-iter0` — implementation-round recheck discharging its own §10 items (a)–(h) against the real diff + a ruling on deviation D-1 (`rootEntries` structural pre-check ahead of `normalizeSite`, preserving the DENY-locked `namespace-runtime` SA7 δ lock's DOCRT-E206 channel for hand-made derivations) + truthful delivery-round `requiresConflictRecheck` |
 | 9 | mabf-sa3 | implementation | 1 | sa-719ed2c5-2c6c-4862-867b-d986378c3a12 | wiki/raw/task_issue-486_sa3_impl.md (iter 1 section) | **Mechanical closure of SA4 MINORs** whose required changes the reviewer supplied verbatim: m1 `navigateLiveForSet` return shape (`mutation.ts`), m2 helper `walkSite` map branch `return`→`continue`, m3 D-1 implementation note into the shipped design record R2.5 block + design §7.5/§14 (documentation-only). Not in scope: m4 (unreachable defensive-posture difference), m5 (`git stash` method note), m6 (private symbol naming). Re-runs affected gates |
+| 10 | mabf-sa9 | standards-review | 0 | sa-bdc06010-8703-467b-ba72-bd0ad4107d81 | wiki/raw/task_issue-486_sa9_standards_review.md | reviewGroup `rg-486-delivery-iter0` — final standards review of committed HEAD `17b3237` vs base `c3ea497`: repo/engineering standards, `packages/doc-runtime/AGENTS.md` contract, test discipline (no skip/only/todo/fails, helper not collected, no internal imports), scope closure and zero-diff set, commit hygiene, version bump, D6 write-back comment quality, deviation consistency with registration comment `7314137827` |
+| 11 | mabf-sa10 | spec-review | 0 | sa-6fc92533-75bb-4941-9803-c5fdeb6388f5 | wiki/raw/task_issue-486_sa10_spec_review.md | reviewGroup `rg-486-delivery-iter0` — final spec review of committed HEAD `17b3237`: all nine #486 AC bullets, contract K1–K14/N1–N5/G1–G3/P1–P2 case by case (no silent narrowing), design K1–K9 and its AC→evidence matrix not overstated, ADR-0007 #237 clause 4(iii)/1/2/7 + ADR-0003 + ADR-0033/0034 conformance, scope honesty vs registration comment `7314137827` |
+| 12 | mabf-sa3 | implementation | 2 | sa-5a775ade-b597-4d00-8dea-f14ba1926c16 | wiki/raw/task_issue-486_sa3_impl.md (iter 2 section) | Remediation on top of commit `17b3237` (no amend): close SA9 m1 (design pseudocode → `{ node: step.node }`), m2 (`(plain,union)` acceptance vs docblock — narrow or document), m3 (fallback `continue` → `memberSite`/sentinel so sparse hand-built derivations can't degrade to a non-sentinel `TypeError`), m4 (header "六个调用方零 diff" → six call expressions), m5 (shipped record §4.3 pseudocode vs §4.4/R2.5), SA10 m1 (per-case proposed full-oracle assertion), m2 (P2 path strength to the contract's `payloadPath` prefix), m3 (cost wording narrowed). Full gate set re-run |
+
+## Delivery review group `rg-486-delivery-iter0` — split verdict, routed
+
+- **SA9 `sa-bdc06010-8703-467b-ba72-bd0ad4107d81` → `reject`** (0 BLOCKER / **1 MAJOR** / 5 MINOR).
+  The sole rejection reason, **SA9-M1**, is a **process-gate gap, not a code defect**: binding B14
+  (`task_issue-486_conflict_report.md:130`, `_relevant_decisions.md:171`) requires that *any* post-gate
+  production change — expressly including an SA4-requested revision — restarts the implementation conflict
+  review. SA3 iteration 1 changed production source (`mutation.ts` `navigateLiveForSet` return shape) **after**
+  SA8's `clear`, so the delivered `mutation.ts` blob is not byte-identical to the diff SA8 reviewed. SA9's own
+  required resolution: run and record the implementation conflict review against the final committed production
+  diff, refresh the B14 disposition; "a no-conflict result would close this finding without changing code."
+  SA9 verified independently that the substantive delivery otherwise passes the repository, public-surface,
+  scope, version and test-discipline checks (§4.1–§4.4), including no new public API, zero-write/detached
+  lifecycle placement, single-source union choice, error-class reuse, D-1 consistency across source/design/
+  R2.5/registration comment, helper-not-collected status, and +74/−0 A-6 additions.
+  MINORs: m1 design pseudocode still shows the superseded `navigateLiveForSet` shape · m2 `(plain,union)` accepted
+  although the allowed-pair docblock says it throws · m3 fallback loops `continue` instead of the invariant
+  sentinel · m4 header overstates caller-file zero diff · m5 shipped record §4.3 pseudocode still
+  first-constructible. **All five explicitly non-blocking.**
+- **SA10 `sa-6fc92533-75bb-4941-9803-c5fdeb6388f5` → `approve`** (0 BLOCKER / 0 MAJOR / 3 MINOR). All nine
+  #486 AC bullets 达成 with evidence; contract K/N/G/P core promises present and executable; design K1–K9 landed
+  functionally; ADR zero diff confirmed as the correct disposition. MINORs: m1 contract file lacks the per-case
+  proposed full-oracle assertion · m2 P2 `issue.path` weaker than the contract's "points at the payload field" ·
+  m3 cost wording's global "≤2×" exceeds the proof (no ADR-0007 clause 7 violation — ordinary writes still do
+  not rescan the full ROOT).
+- **Routing decision**: SA9's MAJOR is closed by evidence (fresh SA8 implementation conflict recheck over the
+  final production diff), never by arguing it away. Because a fresh delivery group is required after a reject and
+  the same round can also absorb the reviewer-specified MINORs, the Controller dispatched **one** SA3
+  remediation round first (docs/comments + one defensive-branch fix + two test-assertion strictness items), then
+  SA8 final recheck, then a fresh SA9∥SA10 group. SA9-m2/m3 were included because SA9 supplied exact remedies and
+  left the choice of remedy to the implementation; had any zero-flip lock flipped they were to be reverted and
+  reported instead.
+
+## SA3 iteration 1 (MINOR closure) — `sa-719ed2c5-2c6c-4862-867b-d986378c3a12`
+
+- Closed SA4-m1 (`navigateLiveForSet` now returns `{ node: step.node }`; declared type == runtime shape),
+  SA4-m2 (helper `walkSite` map branch `return` → `continue`, line 243), SA4-m3 (D-1 implementation note in the
+  shipped record's R2.5 block L1040-1042 + design §7.5 L306 + a §14 row attributed to SA4-m3; docs-only).
+- Gates re-run: contract 25/25 exit 0 · A-6 69/69 exit 0 · doc-runtime 44 files / 994 tests exit 0 with
+  0 Type Errors plus a fresh read-only base copy (`git archive c3ea497` → `/tmp/sa3-i1-base`, **no stash**)
+  43 files / 955 tests exit 0 ⇒ +1 file / +39 tests · the iteration-0 four runner-noise entries did not
+  reproduce (noise file byte-identical to base, sha256 `8f2912b7…`) · root `pnpm typecheck` exit 0 with 0
+  `error TS` · root `pnpm test` exit 0, 496 files / 6123 tests, 0 Type Errors.
+- Controller spot-check of the two code closures in the final tree: `+  return { node: step.node };` and
+  `if (childLive === undefined) continue;` (helper:243).
+
+## Delivery commit (before the final review group)
+
+- **Local commit `17b3237846853a965c2f12b04456477eb7dab91a`** on `mabf/issue-486` — 20 paths staged exactly:
+  the 11 ALLOW paths (9 tracked modifications + 2 new test files) plus the Host brief, the dispatch log and the
+  six SA artifacts produced so far. Nothing outside the ALLOW list; nothing pushed.
+- `git diff --cached --check` first flagged `wiki/raw/task_issue-486.md:52 new blank line at EOF` (the same class
+  as #482); the trailing blank line was trimmed in that wiki artifact, re-staged, and the check then passed with
+  exit 0 before the commit.
+- Base re-checked at commit time from the Issue body `## Parent` → PR #485 (`OPEN`, head
+  `spec/483-doc-runtime-payload-driven-union-build` @ `c3ea4977…`), `git fetch` confirmed `c3ea497` is still the
+  parent of the commit ⇒ 0 behind / 1 ahead, **no rebase needed**.
+- `mabf_runner_refresh_workspace_head` → Host identity `mabf/issue-486` @ `17b3237`; inspect confirmed the same.
+- **Registration comment (SA8 B10 + B1) posted**: `7314137827`, `updated_at 2026-12-01T14:22:10Z`, author
+  `welltop-jim-wang`, `MEMBER` — registers R-batch (batch-envelope sibling-set carrier re-selection; pre-existing,
+  not fixed, not locked, separate ticket), the AC2 single-operation-chain limitation, R-legacy (existing
+  wrong-carrier documents incl. the keep-root branch), R-dead (`prepareCommit` dead branch), R-absent-intermediate
+  (correct S6 domain rejection, no change), R-ctx (no `CONTEXT.md` term), plus the non-blocking parent-PR #485
+  pointer correction (baseline「提取设计记录 §4.4」→ materialize-root design record §4.4), the zero-diff boundary
+  confirmations and the `rootEntries` deviation.
+- Issue comments re-read after the registration: 1 total (`7314137827`); no Owner requirement was added, and the
+  zero-comment state at round start means no Owner feedback had to be mapped.
 
 ## Implementation review group `rg-486-impl-iter0` — both terminal
 

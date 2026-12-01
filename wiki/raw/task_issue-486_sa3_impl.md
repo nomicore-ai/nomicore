@@ -319,3 +319,124 @@ rebase / PR。
 沿用 iteration-0 §9 的 message；本轮三条 MINOR 属同一变更集的收口（m1 内部返回面 + m2 测试 helper
 语义 + m3 设计记录注记），无需单列条目。若 Controller 希望显式标注，可在 message 末尾追加一行：
 `- review: SA4 m1/m2/m3 收口（navigateLiveForSet 返回面、helper walk continue、R2.5/§7.5 注记）`。
+
+---
+
+# SA3 实现报告 — iteration 2（SA9 m1–m5 / SA10 m1–m3 MINOR 收口）
+
+> dispatch `sa-5a775ade-b597-4d00-8dea-f14ba1926c16`（role `mabf-sa3`，phase `implementation`，
+> iteration 2）。输入：SA9 `wiki/raw/task_issue-486_sa9_standards_review.md` §3（0 BLOCKER /
+> 1 MAJOR = B14 最终 diff 冲突复查流程门，由 Controller 另派 SA8 关闭；m1–m5 MINOR）+ SA10
+> `wiki/raw/task_issue-486_sa10_spec_review.md` §7（approve；0 BLOCKER / 0 MAJOR；m1–m3 MINOR）
+> + 本轮 dispatch 的逐字 Required change。
+> Branch `mabf/issue-486`，HEAD `17b3237846853a965c2f12b04456477eb7dab91a`（交付 diff base
+> `c3ea497`）**不变**；**未 commit / amend / push / rebase / 创建 PR**。本轮只收 8 条 MINOR：
+> **零决策面改动、零范围扩张、零新增路径、零新公共 API、版本仍 0.3.2、零翻转锁测试零修改**。
+> Issue #486 唯一 Controller 登记评论 `7314137827`（`updated_at 2026-12-01T14:22:10Z`），
+> 无 Owner 反馈（本轮无新评论输入）。环境沿用：全部 `pnpm` 前置
+> `PATH=/tmp/sa3-pnpm-10.28.2/bin:$PATH`（pnpm 10.28.2）。
+
+## I2-1. 逐项收口表（1–8，全部落地）
+
+| # | Finding | Reviewer 逐字 Required change | 落位（worktree 行锚） | 结果 |
+|---|---|---|---|---|
+| 1 | **SA9-m1**：`task_issue-486_design.md:335-341` 仍显示 `return navigateSteps(...)` 并称 `{ node }` 仅同形 | 伪代码/叙事改为交付契约 `return { node: step.node }`，`live` 作为**未推进父位**故意不返回；附 A 若重复旧形状一并修 | `wiki/raw/task_issue-486_design.md` §7.7 伪代码改为 `const step = navigateSteps(…, false); return { node: step.node };`；docblock 改为「仅返回终段结构节点 `{ node: step.node }`（readTerminal=false 的 `live` 是末步**未推进**的父位载体，语义与本 seam 无关，故不返回）」；段后说明补同句；附 A `navigateLiveForSet` 签名注释补「仅返回 `{ node: step.node }`，末步未推进 `live` 不返回」 | ✅ 文档与交付源码 `mutation.ts:549-558` 逐字一致；附 A 复核**未**重复旧 `return navigateSteps` 形状（仅签名），仍补注释锁死返回契约 |
+| 2 | **SA9-m2**：`detached-build.ts:361-369` 把 `leaf`/`plain` 同组，`(plain, union)` 被接受而 docblock/设计闭集称其抛错 | 二选一：收窄 union 接受至 `structure.kind === 'leaf'`，或明确登记额外防御姿态 | 取**收窄**：`normalizeSite` leaf/plain 分支把 `value.kind === 'union'` 从公共条件移出，改为 `(structure.kind === 'leaf' && value.kind === 'union')`（`(plain,array)` 保持）；docblock 闭集文本不变 | ✅ 与 docblock/设计 §7.3 允许对表逐字一致；`(plain,union)` 落入既有 `DerivedInvariantError`（两树分歧类）；合法派生（`evaluate` 产物）行为逐字不变 |
+| 3 | **SA9-m3**：`detached-build.ts:251-255` / `:157-162` 回落循环 `continue` 跳过缺席成员 | 用同一 `memberSite`/哨兵路径替换跳过，使稀疏手造派生不得静默降级为非哨兵 `TypeError` 或被其它成员接受；若零翻转锁翻转则**仅回退本项**并报告 | `rootEntries` 回落循环改为 `rootEntries(derived, memberSite(n, j), …)`；`buildUnion` 回落循环改为 `buildValue(derived, memberSite(site, j), …)`；删除两处 `member`/`memberValue` 读取与 `continue` | ✅ 缺席成员 → `memberSite` 的 `DerivedInvariantError`（哨兵）在到达 `firstIssue!.…` 或后续成员前抛出；**零翻转锁测试零翻转**（见 I2-3 门 4：21 files / 312 tests 全绿；doc-runtime 994 全绿；根 6123 全绿） |
+| 4 | **SA9-m4**：`detached-build.ts:109-112`「六个调用方零 diff」过宽 | 改为「六个**调用表达式**逐字不变」（调用方文件 `materialize.ts`/`mutation.ts` 有允许的注释/导航改动） | `buildTopEntries` 头注改为：「签名不变 ⇒ 六个调用表达式逐字不变；`materialize.ts`/`mutation.ts` 的允许注释/导航改动不改任一调用表达式」 | ✅ 复核：`git diff c3ea497 -- packages/doc-runtime/src` 无任何 `buildTopEntries(...)` 调用表达式增删；6 个调用点仍在 `schema-replace.ts:237` / `install-verify.ts:101` / `materialize.ts:137` / `mutation.ts:441` / `replace.ts:127` / `create-initial-document.ts:154` |
+| 5 | **SA9-m5**：`task_doc-runtime-materialize-root_design.md:404-418` §4.3 ROOT-union 循环仍实现首构造胜，而 `:413` 行注称「首个按值合法成员胜」 | 二选一：把该块显式标记为历史并前向指针到 §4.4/R2.5，或更新伪代码展示值驱动分支先于 legacy 回落 | 取**历史标记 + 前向指针**：§4.3 `rootEntries` 段前新增「历史说明（issue #486 修订后，必须与 §4.4 / R2.5 合并阅读）」——实际实现两阶段（先 `pickUnionMember` 值驱动，仅 P1 不可达回落域进入该循环；结构形态前置判定先于 `normalizeSite`），规范定义见 §4.4/R2.5，本段仅保留回落语义历史记录；`:413` 行注改回「回落分支：首个构造成功成员胜（#486 前全量语义；值驱动分支见 §4.4/R2.5）」 | ✅ 行注/伪代码/指针内部一致；R2.5 修订位置表同步改写（不再声称行注被改为值驱动） |
+| 6 | **SA10-m1**：新契约文件未逐用例显式断言 proposed 全量 oracle | 为共同助手增加显式 proposed + `expectedOracleOk` 参数（或每案等价前置），成功案 oracle=true、N1/N4/N5 oracle=false，覆盖 K3/K5 第二步与 G1/G2；静态搜索可见实际调用 | 新增 `expectProposedOracle(derived, proposed, expectedOk)`；`applyAndExpectSuccess` 统一断言 `true`（覆盖全部成功案，含 K3/K5 第二步、G1/G2、N2/N3、K13/G3）；`applyAndExpectFailure` 增 `proposed` + `expectedOracleOk` 参数；N1/N4/N5 与 P2 三处显式传 proposed + `false` | ✅ 每案先断言 `validateLogicalSnapshot(proposed)` = oracle 期望，再跑原成功/失败断言；主 A-6 决策等价 oracle 与既有断言全部保留；25/25 绿 |
+| 7 | **SA10-m2**：P2 `issue.path` 允许退到 payload 父位，弱于合同「指向 payload 字段」 | 至少 `issue.path.length >= payloadPath.length` 并比较完整 `payloadPath` 前缀（允许 payload 内后代） | `expectValueDomainIssues` 收紧为 `toBeGreaterThanOrEqual(payloadPath.length)` + 逐段完整前缀比较；注释改为「不得退到 payload 父位」 | ✅ N1 精确 `['content','v']` 断言保留；N4/N5 与 P2 收紧后仍绿（实际生产 path 覆盖完整 payload 前缀） |
+| 8 | **SA10-m3**：成本记录全局「≤2× 常数」超出已证 | 收窄为「每个 union 局部、固定 schema 下渐近同阶」（或给出确定性计数证据） | 收窄（docs-only）：materialize-root 设计 §4.4「试验成本」段 + R2.5 修订位置行；`task_issue-486_design.md` §0 成本行 / §7.9 表与口径注 / §13.1 `valueLegal` 风险行 / §14 映射行 | ✅ 全文 `≤2×` 均限定为「每个 union 局部」；明示嵌套 union 逐层复验 ⇒ **不主张**任意嵌套深度全局 ≤2×，全局仅主张固定 schema 下渐近同阶（数据规模维度） |
+
+**范围纪律**：8 条均按 Reviewer 逐字口径落实；未替换为自拟方案；未修改 SA9/SA10/SA4 评审、SA6
+契约、SA8 冲突/决策、SA2 评审、dispatch log；未改 owner 基线；未触碰任何零翻转锁测试；未改
+DENY 路径。
+
+## I2-2. 二选一方案的选择记录与理由
+
+| Finding | 选择 | 理由（低风险判据） |
+|---|---|---|
+| SA9-m2 | **收窄代码**（`(plain,union)` → `DerivedInvariantError`），不选「文档登记额外防御姿态」 | ① 代码是被证伪的一方（docblock/设计 §7.3 已是闭集），收窄后三处文本/实现重新单源；② 另一方案要同时改 docblock 与设计两处契约文本去**扩大**接受域，为 `evaluate` 不可达、仅手造派生物可造的组合新增公开姿态，语义上更宽；③ 收窄是 1 行条件守卫，合法派生（结构/值两树同源）不可能出现 `(plain,union)`，行为面零变化（门 3/4/7 全绿实证） |
+| SA9-m5 | **历史标记 + 前向指针**，不选「更新 §4.3 伪代码展示值驱动分支」 | ① §4.3 伪代码是 #483 基线旧签名示意（`rootEntries(node, snap, resolve)`），并非交付实现的完整签名；局部插入 `pickUnionMember` 会产生第三种伪代码变体、与 §4.4/R2.5 规范文本漂移；② 历史标记 + 指针不改变任何规范语义，且与 R2.5「修订位置表」的单源记录方式一致；③ docs-only、零代码/零测试影响 |
+
+## I2-3. 门复跑（本轮真实输出与 exit code）
+
+> 运行入口同前：定向 vitest 前置 `NODE_OPTIONS=--conditions=nomicore-source`，`pnpm` 前置
+> `PATH=/tmp/sa3-pnpm-10.28.2/bin:$PATH`；日志在 `/tmp/sa3-i2-*.log`（临时证据，不入仓）。
+> 本轮改动后**重新运行**（不是沿用 iteration 0/1 日志）。
+
+| 门 | 命令 | 结果 | 证据 |
+|---|---|---|---|
+| 1（契约 25） | `vitest run packages/doc-runtime/test/issue-486-union-payload-driven-contract.test.ts` | **exit 0**；`Test Files 1 passed (1)` / **`Tests 25 passed (25)`** / `Type Errors no errors` | `/tmp/sa3-i2-gate1-contract.log` |
+| 2（A-6 矩阵 69） | `vitest run packages/doc-runtime/test/issue-237-path-localized-validation-red.test.ts` | **exit 0**；`Test Files 1 passed (1)` / **`Tests 69 passed (69)`** / `Type Errors no errors`（既有 55 + 新增 14，维度 2 全启用） | `/tmp/sa3-i2-gate2-a6matrix.log` |
+| 3（doc-runtime 套件） | `vitest run packages/doc-runtime` | **exit 1**（唯一原因 = 4 条 base 同款 runner 噪声，见下）；`Test Files 44 passed (44)` / **`Tests 994 passed (994)`** / `Type Errors no errors` / `Errors 4 errors` | `/tmp/sa3-i2-gate3-docruntime.log` |
+| 3b（base 等价，**只读 `git archive` 副本，未用 `git stash`**） | `git archive c3ea497 \| tar -x -C /tmp/sa3-i2-base` → `pnpm install --frozen-lockfile --prefer-offline`（exit 0；`Done in 482ms using pnpm v10.28.2`）→ **同命令** `vitest run packages/doc-runtime` | **exit 1**；`Test Files 43 passed (43)` / **`Tests 955 passed (955)`** / `Type Errors no errors` / 同样 **4 errors**（同一文件同 4 行）⇒ worktree 相对 base **+1 file / +39 tests**（contract 25 + A-6 14），退出码差异**不**来自本票 | `/tmp/sa3-i2-base-install.log`、`/tmp/sa3-i2-gate3-base.log` |
+| 4（零翻转 + 连带面套件） | 显式 21 文件：`issue-482-union-boundary-audit-anchors`(14)、`issue-482-union-extract-deep-merge-contract`(32)、`issue-350-*`(12+10+4)、`issue-436-*`(8+17)、`issue-441-*`(18+27)、`apply-validated-mutation-fatal-contract`(4)、`apply-validated-mutation-nested-path-repro`(2)、`sa7-fatal-dynamic-verify`(8)、`public-surface-guard`(6)、`public-surface-type-guard.test-d.ts`(14)、`materialize-root`(59)、`materialize-root-rev2`(23)、`create-initial-document`(9)、`replace-root-content`(13)、`schema-replace-lifecycle-meta`(8)、`transaction-fatal-materialize-contract`(16)、`extract-union-trial`(8) | **exit 1**（同 4 条 base 噪声）；`Test Files 21 passed (21)` / **`Tests 312 passed (312)`** / `Type Errors no errors`；**零翻转锁翻转**（SA9-m3 因此保留，无需回退） | `/tmp/sa3-i2-gate4-zeroflip.log` |
+| 6（根 typecheck） | `pnpm typecheck` | **exit 0**；15 个 tsc 项目全绿；`grep -c "error TS"` = **0** | `/tmp/sa3-i2-gate6-typecheck.log` |
+| 7（根 test） | `pnpm test` | **exit 0**；**`Test Files 496 passed (496)` / `Tests 6123 passed (6123)`** / `Type Errors no errors`；无 `ELIFECYCLE` | `/tmp/sa3-i2-gate7-roottest.log` |
+| 8（卫生 + 零 diff 集） | 见 I2-4 | 全部成立 | 命令输出见下 |
+
+**关于门 3 / 3b / 4 的 4 条 `Unhandled Source Error`（如实记录，不冒充全绿）**：
+`packages/ws-replication/test/ws-replication-issue421-edge-factory-api.test-d.ts:94:57 / 115:45 /
+305:70 / 343:76` 的 `TypeCheckError: Expected 1 arguments, but got 0.`——仅出现在**带 typecheck 的
+过滤运行**（定向文件或 `packages/doc-runtime` 目录）；只读 base 副本**同命令同样 4 条 / 同样
+exit 1**，且该文件属 DENY、本票零 diff（sha256 `8f2912b7f0cca659814f03abc95728cc3539b0644c988c2babffd5e2898174ef`
+与 `git show c3ea497:…` 双向一致）⇒ 判为 OQ-13 登记的 runner/过滤态噪声，非本票红。判据：
+① 44/994 与 43/955 全部测试通过、`Type Errors no errors`；② 根门 7（包含同一批 test-d）为
+**exit 0 / 6123 passed / 0 Type Errors**；③ 门 4 显式套件 312/312 全绿。iteration 1 曾记录同命令
+exit 0；本轮复跑两次均稳定复现该过滤态噪声，故按「base 同款」如实登记，不掩盖。
+
+## I2-4. 门 8（卫生 + 零 diff 集；tracked + untracked 两查）
+
+| 检查 | 结果 |
+|---|---|
+| `git diff --check` | **exit 0**（无输出） |
+| 零 diff 集 Z = `docs/adr docs/vfsl docs/protocols docs/integration CONTEXT.md pnpm-lock.yaml package.json domains packages/vfsl packages/namespace-runtime packages/namespace-registry apps packages/doc-runtime/src/index.ts packages/doc-runtime/src/install-verify.ts packages/doc-runtime/src/fatal.ts packages/doc-runtime/src/replace.ts packages/doc-runtime/src/create-initial-document.ts packages/doc-runtime/src/schema-replace.ts` | `git diff --name-only -- Z` **空（exit 0）**；`git status --short --untracked-files=all -- Z` **空（exit 0）**；`src/index.ts` / `docs/adr/` / `packages/vfsl/**` 均零 diff |
+| `grep -rnE "\b(it\|describe\|test)\.(fails\|skip\|only\|todo)\(" packages/doc-runtime/test/` | **无命中（exit 1）**；`it.fails` 仅两处**注释**说明（本契约文件头注 + A-6 既有注释），无实际 API 调用 |
+| `git diff --name-only -- packages/doc-runtime/src`（本轮相对 HEAD） | 恰 **1** 个：`detached-build.ts`（`mutation.ts` / `mutation-local.ts` / `extract.ts` / `carrier.ts` / `materialize.ts` 本轮零 diff；分支相对 base `c3ea497` 仍为交付的 6 个源文件） |
+| `git diff --name-only -- packages/doc-runtime/test/`（本轮相对 HEAD） | 恰 **1** 个：`issue-486-union-payload-driven-contract.test.ts`；**零翻转锁测试零 diff**（`issue-237-…` 与 issue-350/436/441/482 AH 锚均零 diff） |
+| `packages/doc-runtime/package.json` | 仍 `0.3.2`（本轮零 diff；相对 base 仅 `0.3.1 → 0.3.2` 一行） |
+| `pnpm-lock.yaml` | 零 diff；消费方仍 `workspace:*`（`namespace-runtime/package.json:22`、`namespace-registry/package.json:25`、`apps/yjs-server/package.json:20`） |
+| `buildTopEntries` 签名行 | 零 diff；6 个调用表达式逐字不变（`git diff c3ea497` 无 `buildTopEntries(...)` 调用行 `-`/`+`） |
+| `git status --porcelain --untracked-files=all` | 仅 I2-5 的 4 个本轮路径 + 本报告 + 上游产物；**无 `probe-*`、无临时文件、无 `.mabf*`** |
+| `git show --stat HEAD` | HEAD 仍 `17b3237`（20 路径交付），本轮未 commit / amend / push |
+
+## I2-5. Changed path set（Controller staging 精确清单）
+
+**本轮（iteration 2）相对 HEAD `17b3237` 实际触碰 = 5 路径**（Controller staging 即此 5 条）：
+
+| # | Path | 类型 | ALLOW entry（设计 §11） | 本轮改动 |
+|---|---|---|---|---|
+| 1 | `packages/doc-runtime/src/detached-build.ts` | tracked M | ✅ 第 1 行 | SA9-m2（`normalizeSite` union 收窄）/ m3（两处回落循环改 `memberSite`）/ m4（头注措辞） |
+| 2 | `packages/doc-runtime/test/issue-486-union-payload-driven-contract.test.ts` | tracked M | ✅ 第 8 行（新建文件） | SA10-m1（`expectProposedOracle` + 逐案 proposed/oracle）/ m2（P2 path 收紧） |
+| 3 | `wiki/raw/task_issue-486_design.md` | tracked M | ✅ 第 12 行（含后续评审修订轮原位更新） | SA9-m1（§7.7 + 附 A）/ SA10-m3（§0 / §7.9 / §13.1）/ §14 映射行 |
+| 4 | `wiki/raw/task_doc-runtime-materialize-root_design.md` | tracked M | ✅ 第 11 行 | SA9-m5（§4.3 历史标记 + 前向指针）/ SA10-m3（§4.4 成本段 + R2.5 行） |
+| 5 | `wiki/raw/task_issue-486_sa3_impl.md` | tracked M | ✅ 第 12 行 | 追加本「iteration 2」节（iteration 0/1 内容零改写） |
+
+**非本轮、SA3 未触碰、不应由本轮 staging 的流水线产物**：
+`wiki/raw/task_issue-486_dispatch.md`（M，round start 已存在的 Controller 更新）、
+`wiki/raw/task_issue-486_sa9_standards_review.md`（??，只读输入）、
+`wiki/raw/task_issue-486_sa10_spec_review.md`（??，只读输入）。
+
+**分支完整交付集 = 已提交 20 路径（`git show --stat HEAD`）+ 本轮 5 路径**；本轮无新增
+代码/测试路径、无公共 API、无版本变化（0.3.2 保持）。
+
+## I2-6. 未应用项 / 残余观察（deliberate non-application）
+
+- **8 条 MINOR 全部应用，无跳过项。** 不适用「未应用」清单。
+- **残余观察（不属 SA9-m3 的逐字 Required change，故意不扩面）**：零成员手造 union
+  （`structure.members.length === 0` 且值侧同长）绕过两处回落循环体，仍可能在 `firstIssue!.message`
+  处以非哨兵 `TypeError` 结束。SA9-m3 的实证向量是「稀疏/等长的成员数组在 `continue` 处被跳过」
+  ——该向量已被 `memberSite` 完全消除（循环非空时必抛哨兵）。为零成员追加守卫需在 builder 新增
+  一个 `DerivedInvariantError`/E204 throw 点，超出本轮逐字 Required change，且空 union 不可由
+  `parseVfsl`/`evaluate` 产出（手造派生物专属），故**不应用**，如实登记供 SA4/SA8 知悉。
+- **SA9-m2 / SA9-m5 的另一备选**已在 I2-2 记录（均为低风险取舍，非未实施项）。
+
+## I2-7. Suggested commit message（供 Controller 选择；SA3 不执行 commit）
+
+沿用 iteration 0 §9 / iteration 1 I1-7 的 message。本轮 8 条 MINOR 属同一变更集收口，无需
+单列条目；若 Controller 希望显式标注，可在 message 末尾追加一行：
+
+`- review: SA9 m1–m5 / SA10 m1–m3 收口（design 返回契约与 §4.3/成本措辞、normalizeSite union 收窄、
+回落 memberSite 哨兵、契约 proposed oracle 与 P2 path 收紧）`

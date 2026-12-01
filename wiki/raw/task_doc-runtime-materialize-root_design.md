@@ -400,6 +400,13 @@ function mapEntries(node: MapNode, snap: unknown, path: Path, resolve: Resolver)
 
 **`rootEntries`（ROOT 顶层特化——产物是 entries 而非 detached map）：**
 
+> **历史说明（issue #486 修订后，必须与 §4.4 / R2.5 合并阅读）**：下方伪代码是 #483 基线的
+> 「逐成员递归试验、首个成功成员胜」。自 #486 起实际实现为两阶段：先按 proposed 值取声明序
+> **首个按值合法成员**（`pickUnionMember`，与 §4.4 `buildUnion` 同规），仅当无值合法成员
+> （P1 parity 锚：合法基线不可达）才进入下方逐成员回落循环；结构形态前置判定（R2-M1）先于
+> `normalizeSite`。规范定义见 §4.4 与文末「R2.5 发布后修订轮回写：issue #486」块；本段只保留
+> 为回落语义的历史记录（图内 `node`/`n.members` 为旧签名示意）。
+
 ```ts
 function rootEntries(node: StructureNode, snap: unknown, resolve: Resolver): EntriesResult {
   const n = resolve(node); // root 内层（恒非 ref；手造 ref 链在此收敛，环/缺名 → E200）
@@ -410,7 +417,7 @@ function rootEntries(node: StructureNode, snap: unknown, resolve: Resolver): Ent
       const r = rootEntries(member, snap, resolve); // 递归试验成员；成员只允许 map/union 形——
                                                     // 非 map/union 成员落入末尾 throw → E200
                                                     // （R2-M1 定谳：不跳过，见下「R2-M1 定谳」段）
-      if (r.kind === 'ok') return r;               // 首个按值合法成员胜（OQ-4：ROOT union 同规）；无合法成员回落首个成功（T12 语义保留于回落分支）
+      if (r.kind === 'ok') return r;               // 回落分支：首个构造成功成员胜（#486 前全量语义；值驱动分支见 §4.4/R2.5）
       if (firstIssue === undefined) firstIssue = r.issue;
     }
     return issue([], `联合 ROOT 无可构造成员（全 map 形联合的 ${n.members.length} 个成员均拒；首个失败：${firstIssue!.message}）`);
@@ -499,9 +506,11 @@ Record 形 union 成员：`mapEntries` 的 Record 分支无「未声明键」概
 （`Record<string, YLeaf<string>> | { b: YArray<...> }` 对 `{x:'hello'}` 选 Record 成员产出 Y.Map）。
 
 试验成本（issue #486 起）：成员选择 = 每成员 ≤1 次值判定（`applyMutationAtBoundary` 合成边界
-set，O(成员子树)）+ 1 次构造尝试，即 ≤2× 常数（同阶——与 S6 `validateUnion` 对全部成员的
-`contradicts` + `countIssues` 同阶）；构造尝试仍在**首个异键**（封闭形）或**首个终态形状/域
-违例**处短路；最坏情形（各成员键集对齐、深层终态分歧）为 Σ成员数 × 子树深度的乘积级，需要
+set，O(成员子树)）+ 1 次构造尝试；该 ≤2× 常数是**每个 union 局部**的口径（固定 derived schema
+下与 S6 `validateUnion` 对全部成员的 `contradicts` + `countIssues` 同阶）。嵌套 union 会在后续
+层再次验证其子树，因此**不主张**任意嵌套深度下整次构造相对旧构造的全局工作量比 ≤2×——全局只
+主张固定 schema 下渐近同阶（数据规模维度）。构造尝试仍在**首个异键**（封闭形）或**首个终态形状/
+域违例**处短路；最坏情形（各成员键集对齐、深层终态分歧）为 Σ成员数 × 子树深度的乘积级，需要
 对抗性构造的 schema+快照组合且必须先通过 ①（validation 自身的联合三段算法对同类对抗面有
 2×10⁸ 工作预算兜底）；v1 接受该上界并在此登记（§4.11）。
 
@@ -1043,8 +1052,8 @@ R2 修订追加（2026-08-22，SA2 MINOR ×3 落实后自检）：
 
 | 修订位置 | 内容摘要 |
 |---|---|
-| §4.4（D5） | 伪代码替换为「声明序首个按值合法成员 → 构造；无合法成员回落首个可构造 + parity 锚；选中成员构造失败直接返回该 issue（OQ-6 不跨成员重试）」；三点同异重写（判别式零读取不变）；Record 成员段同步；试验成本改为「每成员 1 次值判定 + 1 次构造（≤2× 常数）」 |
-| §4.3（rootEntries 行注） | 「首个成功成员胜（实证 T12）」→「首个按值合法成员胜（OQ-4：ROOT union 同规）；无合法成员回落首个成功（T12 语义保留于回落分支）」 |
+| §4.4（D5） | 伪代码替换为「声明序首个按值合法成员 → 构造；无合法成员回落首个可构造 + parity 锚；选中成员构造失败直接返回该 issue（OQ-6 不跨成员重试）」；三点同异重写（判别式零读取不变）；Record 成员段同步；试验成本改为「每个 union 局部：每成员 1 次值判定 + 1 次构造（≤2× 常数）；固定 schema 下渐近同阶，不主张任意嵌套深度全局 ≤2×」 |
+| §4.3（rootEntries 段） | 基线伪代码标记为**历史回落语义**（前向指针 §4.4 / R2.5：实际实现先按 proposed 值取声明序首个按值合法成员，仅在 P1 不可达的回落域进入该逐成员循环）；行注改回「回落分支：首个构造成功成员胜（#486 前全量语义；值驱动分支见 §4.4/R2.5）」 |
 | 决策总表 D5 行 | 仲裁列同步改写（值合法成员 / parity 回落 / 不跨成员重试 / 判别式死数据） |
 | `packages/doc-runtime/src/detached-build.ts` | 头注导出面追加 `BuildSite` / `rootBuildSite` / `resolveBuildSite` / `childBuildSite` / `elementBuildSite`（@internal）；`rootEntries` docblock、`buildValue`、`buildUnion` docblock 回写值驱动 |
 | `packages/doc-runtime/src/materialize.ts` | L25-26 头注「首个成功成员胜」→「声明序首个按值合法成员（issue #486；无合法成员回落首个成功 + parity 锚）」 |

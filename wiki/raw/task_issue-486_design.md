@@ -183,7 +183,7 @@ iteration 0 设计落盘时 #486 **尚无 SA8 产物**（dispatch：round start 
 | **B2** 连带面如实标注：`schema-replace.ts:237` 属 replace-root（provided-root）分支 | §2.4 / §7.5 / §10 | 已更正；keep-root 分支（L222-230）仅 extract + validate、无构造、非连带面；其存量错误载体属 R-legacy 类（§13.3） | 否 |
 | **B3** 连带面可观察变化仅限载体；门 5 若翻转不得改锁测试、回设计 | §7.5 / §12.4 门 5 / §13.1 | 已写入门与风险 | 否 |
 | ADR-0007 条款 5（E203/E204/E205 分类表保持）→ #237 §7.3 L229/L234/L235 | §9.2 | 分类表零变化；E205 可达触达集**只收窄**（(F) 可达触发点封闭）；E204 新增 throw 仅手造派生物可达、落在 L234「两树分歧」类；⑥ scratch 既有收编 = E201-D | 否（S4 no-conflict） |
-| ADR-0007 条款 7 成本模型 | §7.9 | 渐近不变（常数 ≤2×） | 否 |
+| ADR-0007 条款 7 成本模型 | §7.9 | 每个 union 局部 ≤2× 常数；固定 schema 下渐近同阶（不主张任意嵌套深度全局 ≤2×） | 否 |
 | ADR-0003 §3：any-of 不变；`discriminator` 零读取；非方案 C | K3 | 成员选择读 `derived.values` union 成员（值树），**不读** `discriminator`；派生表示/vfsl 零 diff | 否 |
 | ADR-0033/0034 永久双轨 | §7.8 | 闸门零改动；S5/S6 零改动；仅 S7 构造节点来源变更 | 否 |
 | #482 R1（零 ADR/规范/lockfile/vfsl/下游/公共面 diff） | §11 / §12.4 门 8 | 同款 DENY；`fatal.ts` 零 diff | 否 |
@@ -334,13 +334,15 @@ export function navigateLive(rootMap, rootNode, logicalRoot, path, resolve): Liv
 }
 /** @internal issue #486 D3(a)/(b)：set 终点的「写入位可容许性核」——逐步 resolveNode（含 hint：R-6/R-7/R-14
  *  语义、文案、path 与 navigateLive 逐字一致）与逐跳载体检查不变；最后一步不执行 parentLive.get(seg)、不做终点视角匹配
- *  （set 目标位旧值不读——ADR-0007 #237 条款 4(iii)）；返回 `{ node }` 仅为与 navigateSteps 同形，**不用于构造**
- *  （构造节点由 resolveBuildSite 独立产出，K5；本函数只做可容许性核）。 */
+ *  （set 目标位旧值不读——ADR-0007 #237 条款 4(iii)）；仅返回终段**结构节点** `{ node: step.node }`
+ *  （`navigateSteps` 在 readTerminal=false 下的 `live` 是末步**未推进**的父位载体，语义与本 seam 无关，故不返回），
+ *  且**不用于构造**（构造节点由 resolveBuildSite 独立产出，K5；本函数只做可容许性核）。 */
 export function navigateLiveForSet(rootMap, rootNode, logicalRoot, path, resolve): { node: StructureNode } {
-  return navigateSteps(rootMap, rootNode, logicalRoot, path, resolve, false);
+  const step = navigateSteps(rootMap, rootNode, logicalRoot, path, resolve, false);
+  return { node: step.node };
 }
 ```
-`navigateSteps(…, readTerminal: boolean)`：循环体逐字沿用 L524-550；仅当 `!readTerminal && i === path.length-1` 时跳过 `live = parentLive.get(seg)` / `logical = …` 两行（`node = childNodeOf(...)` 仍执行）；循环后 `readTerminal ? { live, node: resolveNode(node, live, logical, resolve) } : { live, node }`。
+`navigateSteps(…, readTerminal: boolean)`：循环体逐字沿用 L524-550；仅当 `!readTerminal && i === path.length-1` 时跳过 `live = parentLive.get(seg)` / `logical = …` 两行（`node = childNodeOf(...)` 仍执行）；循环后 `readTerminal ? { live, node: resolveNode(node, live, logical, resolve) } : { live, node }`。`navigateLiveForSet` 只取该返回值的 `step.node` 并返回 `{ node: step.node }`——`readTerminal=false` 下的 `live` 是末步**未推进**的父位载体，不随返回面暴露；`navigateSteps` 内部返回形状不变。
 
 **为何不能直接删除 `targetNav`**（被否方案 A）：AH-2(c)（#482 R-14）`set u.a.q=2` 的 R-7 领域拒绝发生在 `targetNav`（hint = `['a','q']`）**第 0 步的 union 节点**：`resolveNode(union, …, ['a','q'])` 内 `probeUnion` 对成员逐个 `admitsPath`——持有 `a` 的成员其 `a` 为叶终态、不容许剩余段 `q`，其余成员视角不匹配 ⇒ `admitting === undefined` ⇒ `UnionViewMismatchError`（`mutation.ts:655`；`resolveNode` 对非 union 节点直接返回 L648，`admitsPath` 仅在 `probeUnion` 内被调用，故不是「最后一步 on a map」）。`parentNav(['a'])` 本身成功（hint `['a']` 被叶位容许：`admitsPath` 对单段 hint 在子节点处 `i >= segs.length` 即真），若删去终点核，后续 `parentMap.set` 将对叶位 live（非 Y.Map）调用 Y.Map API ⇒ 事务内 TypeError（fatal/E205 族）**回归**。故保留整条 relPath 的可容许性核，仅去掉终点视角匹配与旧值读取。
 
@@ -362,12 +364,15 @@ const site = resolveBuildSite(derived, rootBuildSite(derived), mutation.path, pr
 
 | 路径 | HEAD | 设计后 | 结论 |
 |---|---|---|---|
-| 普通 set/delete（target / record / parent fast） | O(1)/O(新值) | `childBuildSite` O(1)；`buildUnion` 每成员 1 次 `valueLegal` + 1 次构造（≤2× 常数） | 同阶 |
+| 普通 set/delete（target / record / parent fast） | O(1)/O(新值) | `childBuildSite` O(1)；`buildUnion` 每成员 1 次 `valueLegal` + 1 次构造（**每个 union 局部** ≤2× 常数；固定 schema 下渐近同阶） | 同阶 |
 | union 边界 | S5 O(boundary) + S6 O(N×boundary) + 导航 O(depth×boundary) | + walker 每 union 位 ≤N 次 `valueLegal`(子值) ≤ O(N×boundary) | 同阶 |
 | union 数组目标 | 同上 | 同上（按整个 proposed 数组选成员） | 同阶 |
-| `set([])` / materialize / replace / create | O(ROOT) 构造 | + 每 union 位 ≤N 次验证 ≤ 2× 常数 | 同阶 |
+| `set([])` / materialize / replace / create | O(ROOT) 构造 | + 每 union 位 ≤N 次验证（**每个 union 局部** ≤2× 常数；固定 schema 下渐近同阶） | 同阶 |
 
-不引入缓存、不引入状态机；`derived` 只读。
+不引入缓存、不引入状态机；`derived` 只读。**成本口径（SA10-m3）**：上表 ≤2× 常数一律指
+**每个 union 局部**的成员选择成本（每成员 1 次值判定 + 1 次构造）；嵌套 union 会在后续层再次
+验证其子树，因此**不主张**任意嵌套深度下整次构造相对旧构造的全局工作量比 ≤2×——全局仅主张
+固定 derived schema 下渐近同阶（数据规模维度）。
 
 ### 7.10 D6 文档回写规格（OQ-7）
 
@@ -632,9 +637,9 @@ const site = resolveBuildSite(derived, rootBuildSite(derived), mutation.path, pr
 
 | 位置 | 回写内容 |
 |---|---|
-| §4.4「D5 union 构造试验语义」 | 伪代码替换为 §7.4 `buildUnion`；正文「首个构造成功者胜」→「声明序首个**按值合法**成员（值合法性 = vfsl validate 家族经 `derived.values`）；无合法成员 → 回落首个可构造 + parity 锚（① `validateLogicalSnapshot` 通过 ⇒ 必有按值合法成员；② 回落分支合法基线不可达）；判别式零读取不变；选中成员构造失败直接返回该 issue（不跨成员重试——§4.4 第 2 点『绝不 fallback 到最接近的其他成员』保持）」；试验成本段追加「每成员 1 次值判定 + 1 次构造（≤2× 常数）」 |
+| §4.4「D5 union 构造试验语义」 | 伪代码替换为 §7.4 `buildUnion`；正文「首个构造成功者胜」→「声明序首个**按值合法**成员（值合法性 = vfsl validate 家族经 `derived.values`）；无合法成员 → 回落首个可构造 + parity 锚（① `validateLogicalSnapshot` 通过 ⇒ 必有按值合法成员；② 回落分支合法基线不可达）；判别式零读取不变；选中成员构造失败直接返回该 issue（不跨成员重试——§4.4 第 2 点『绝不 fallback 到最接近的其他成员』保持）」；试验成本段追加「每成员 1 次值判定 + 1 次构造；≤2× 为每个 union 局部口径，固定 schema 下渐近同阶，不主张任意嵌套深度全局 ≤2×」 |
 | 决策总表 L46 D5 行 | 同步改写仲裁列 |
-| §4.3 L413 行注 | 「首个成功成员胜（实证 T12）」→「首个按值合法成员胜（OQ-4：ROOT union 同规）；无合法成员回落首个成功（T12 语义保留于回落分支）」 |
+| §4.3 rootEntries 段 | 基线伪代码其后的行注保持**回落语义**（「回落分支：首个构造成功成员胜」），并在段前显式标记为**历史回落语义** + 前向指针 §4.4/R2.5（实际实现先按 proposed 值取声明序首个按值合法成员，仅 P1 不可达的回落域进入该逐成员循环） |
 | 文末新增「R2.5 发布后修订轮回写：issue #486」块 | 镜像 extract 记录 R2.4 体例：触发 / 根因 / 修订位置表（§4.4 / §4.3 / D5 行 / 源注释）/ 「非新设计轮、非方案 C、ADR 零修订」声明 / 与 #482 R2.4 的关系（提取并集 vs 构造值驱动，无代码重叠）。**回落登记（SA8 B9——必须明示）**：「**可检测**的两树分歧形态（值树缺 ROOT 别名 / 构造位 kind 对不齐 / union 成员数不对齐 / 值 ref 缺名或环）→ `DerivedInvariantError` → **E204**（`normalizeSite`；手造派生物专属；与 #237 §7.3 L234『手造派生物（structure 非 root / ref 环 / 缺名 / 两树分歧）→ E204』同类，该类零变化）；**不可检测**的 parity 违反（S6 通过但构造侧 `pickUnionMember === undefined`——两树同源、同一解释器，合法基线上不可达）→ **回落首个可构造**（基线 D2 owner 裁决：E204 fatal 永久关写 ⇒ 503 代价过高）+ F6 文案不变 + parity 锚 P1（`legalCount > 0`，A-6 全部成功用例强制）/ P2。回落**不是**把既有 E204 入口改软：HEAD 从未计算值合法性，该状态从未归入 E204；可检测形态仍 E204；walker 侧回落取成员 0、其失败形态为 E204（§7.4）。」 |
 
 **源注释文本**（行为零变化）：
@@ -668,7 +673,7 @@ const site = resolveBuildSite(derived, rootBuildSite(derived), mutation.path, pr
 | 维度 2 helper 对既有 40 条伪报（含 `optional` 包装误判为两树分歧） | CE8 代表集 10 条 before/after 均绿；既有 union 用例值合法成员唯一；helper 规格含值侧 `optional` 解包（§12.3 步骤 6，SA2 m1） | 红-1 阶段先在 HEAD 上跑既有 40 条维度 2（必须全绿）再改生产；**任一红 ⇒ 停止、回设计**（不放宽 helper、不改既有用例） |
 | K4 连带面（materialize / replace / create / schema-replace replace-root）载体变化引发零翻转失败 | 全部 validate-then-build；差异仅在「先序成员可构造但值非法」的缺陷类 | 门 5 七套件 + 门 7 根门；**翻转时不得改锁测试，回设计**（SA8 B3） |
 | 替换 set 终点视角匹配后 R-7 变体的分类漂移（无 hint 变体仍存于 `navigateLive` 循环后，phase-1 之外可达） | §9.2 论证 S6 通过即不可达（静态）；AH-2(a) 锁定 phase-1 外变体 | 门 4 AH-1…AH-5（含 AH-2(a)/(c)）+ 门 3 fatal/nested-path 零翻转；若出现翻转 ⇒ 回到被否方案 B 并升级设计 |
-| `valueLegal` 成本 | ≤2× 常数、同阶 | 条款 7 不变；无 benchmark 回归门（#237 Owner 2026-09-06 不扩） |
+| `valueLegal` 成本 | **每个 union 局部** ≤2× 常数、固定 schema 下渐近同阶（不主张任意嵌套深度全局 ≤2×） | 条款 7 不变；无 benchmark 回归门（#237 Owner 2026-09-06 不扩） |
 | 两树对齐假设（索引对齐、kind 对表）被手造派生物破坏 | `evaluate` 产出恒成立；手造 → E204（既有收编；⑥ scratch → E201-D） | builder 防御 throw + 门 8b B6 静态核对；SA8 S4 已对账 no-conflict |
 | 批量信封阶段 C 组合后的载体重选 | **残余**（§13.3 R-batch） | 登记 follow-up；本票不加测试锁定 |
 
@@ -690,7 +695,7 @@ const site = resolveBuildSite(derived, rootBuildSite(derived), mutation.path, pr
 
 ## 14. 评审修订映射
 
-iteration 0 本节为空（round start 仅 SA6 首派，评审产物尚不存在）。**iteration 1** 评审输入：SA2 `wiki/raw/task_issue-486_sa2_review.md` §15（m1–m7 MINOR；§14 无 BLOCKER / MAJOR）+ §10/§12/§13 接受的观察 + §17 路由；SA8 `wiki/raw/task_issue-486_conflict_report.md` §8（B2 / B7 / B9 设计文本项；RB-a / RB-b 建议；B3 / B4 / B5 / B6 / B8 / B11 / B12 实现轮绑定）。两产物本轮**只读**。评审方已给出 Required change 的逐字口径——本轮按其口径落实，不替换为自拟方案。
+iteration 0 本节为空（round start 仅 SA6 首派，评审产物尚不存在）。**iteration 1** 评审输入：SA2 `wiki/raw/task_issue-486_sa2_review.md` §15（m1–m7 MINOR；§14 无 BLOCKER / MAJOR）+ §10/§12/§13 接受的观察 + §17 路由；SA8 `wiki/raw/task_issue-486_conflict_report.md` §8（B2 / B7 / B9 设计文本项；RB-a / RB-b 建议；B3 / B4 / B5 / B6 / B8 / B11 / B12 实现轮绑定）。**iteration 2** 评审输入：SA9 `wiki/raw/task_issue-486_sa9_standards_review.md` §3（0 BLOCKER / 1 MAJOR 为 B14 流程门，由 Controller 另派 SA8 关闭；m1–m5 MINOR）+ SA10 `wiki/raw/task_issue-486_sa10_spec_review.md` §7（0 BLOCKER / 0 MAJOR / m1–m3 MINOR）。两轮产物均**只读**；评审方已给出 Required change 的逐字口径——SA3 按其口径落实，不替换为自拟方案。
 
 | Finding | 修订位置 | 处理结果 |
 |---|---|---|
@@ -714,6 +719,13 @@ iteration 0 本节为空（round start 仅 SA6 首派，评审产物尚不存在
 | SA8 B11 / B12（零 diff 集 / 版本） | §12.4 门 8；§6；§11 | 已折入 |
 | SA8 B1（D6 回写目标；PR #485 指针修正 Host 非阻塞） | §12.5；§12.4 门 9；§6；§11 DENY | 已折入 |
 | **SA4-m3**（实现顺序注记：结构形态前置判定先于 `normalizeSite`） | §7.5 实现段注记；`wiki/raw/task_doc-runtime-materialize-root_design.md` R2.5 块同句 | 已写入：`rootEntries` 对非 map/union 结构形态（`resolve` + 结构 `root` 解包后判定，R2-M1）走**既有裸 `throw`**（`materialize`/`replace` → E200；`schema-replace` 收编 → E206），先于 `normalizeSite` 双树对表；合法形态（map/union）行为零变化（文档-only，零决策变化） |
+| **SA9-m1**（`navigateLiveForSet` 返回契约文档滞后） | §7.7 伪代码 + 段后说明；附 A `navigateLiveForSet` 注释 | 改为交付契约：`const step = navigateSteps(…, false); return { node: step.node }`；明示 `live` 为末步**未推进**的父位载体、故意不返回。文档-only，零决策面改动 |
+| **SA9-m2**（`(plain, union)` 实际被接受 vs docblock/设计闭集） | `packages/doc-runtime/src/detached-build.ts` `normalizeSite`（取「收窄」低风险方案；设计闭集文本不变） | union 折叠收窄为 `structure.kind === 'leaf'`；`(plain,union)` 落入既有 `DerivedInvariantError`（`evaluate` 不可达、仅手造派生物）；合法派生行为逐字不变 |
+| **SA9-m3**（回落循环 `continue` 跳过缺席成员） | `detached-build.ts` `buildUnion` / `rootEntries` 回落循环 | 删除 `continue`，统一经 `memberSite`（成员位缺席 → `DerivedInvariantError` 哨兵，不再退化为非哨兵 `TypeError` 或被其它成员接受） |
+| **SA9-m4**（头注「六个调用方零 diff」过宽） | `detached-build.ts` `buildTopEntries` 头注 | 改为「六个调用表达式逐字不变；调用方文件的允许注释/导航改动不改任一调用表达式」 |
+| **SA9-m5**（§4.3 伪代码与行注不一致） | materialize-root 设计 §4.3 `rootEntries` 段 | 标记为历史回落语义 + 前向指针 §4.4/R2.5；行注改回「回落分支：首个构造成功成员胜」 |
+| **SA10-m1 / m2**（契约辅助断言缺口） | 测试文件 `issue-486-union-payload-driven-contract.test.ts`（设计 §12.2 口径不变） | 共同助手逐案显式 proposed + oracle 期望；P2 path 收紧为完整 payload 前缀（允许 payload 内后代） |
+| **SA10-m3**（成本全局 ≤2× 措辞过度） | 本设计 §0 / §7.9 / §13.1 / §14；materialize-root 设计 §4.4 成本段 + R2.5 行 | 收窄为「**每个 union 局部**、固定 schema 下渐近同阶；不主张任意嵌套深度全局 ≤2×」。文档-only |
 | Owner 评论 | §4 | **#486 comments = 0、#483 comments = 0（本修订轮 dispatch 明示）⇒ 无可映射的 Owner 评论反馈**；本轮全部 finding 来自 SA 产物 |
 
 ---
@@ -772,6 +784,7 @@ export function elementBuildSite(site: BuildSite): BuildSite;
 //       walker 回落（pickUnionMember === undefined）= 成员 0；失败形态 DerivedInvariantError → E204（P1 不可达）
 
 // mutation.ts（@internal 新增；navigateLive 行为不变；全文件零 derived.values 读取）
+// navigateLiveForSet 仅返回终段结构节点 `{ node: step.node }`（readTerminal=false 的末步未推进 `live` 不返回）
 export function navigateLiveForSet(rootMap: Y.Map<unknown>, rootNode: StructureNode, logicalRoot: unknown, path: Path, resolve: Resolver): { node: StructureNode };
 // prepareCommit 死分支（L454/L476）：const site = resolveBuildSite(derived, rootBuildSite(derived), mutation.path, proposed);
 

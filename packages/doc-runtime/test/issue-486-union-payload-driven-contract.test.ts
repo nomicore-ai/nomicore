@@ -17,7 +17,9 @@
  * `Y.encodeStateAsUpdate` 字节等价；零源码 grep/字符串形状断言（issue message `toContain`
  * 仅用于领域拒绝分类锚）、零 mock 被测对象、零 `skip`/`only`/`todo`/`it.fails`、零 env
  * override / fallback。成功面统一断言：`{ok:true}` + 恰 1 update + read-back ≡ proposed +
- * 维度 2 载体拓扑（`expectCarrierTopology`，整 ROOT 双树伴走 + P1 D2 parity）。
+ * 维度 2 载体拓扑（`expectCarrierTopology`，整 ROOT 双树伴走 + P1 D2 parity）；契约 §12.2
+ * 通用前置：每案显式传入 proposed 并断言 `validateLogicalSnapshot(proposed)` = 该案 oracle
+ * 期望（成功案 true；N1/N4/N5 值域拒绝类 false，SA10-m1）。
  */
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
@@ -136,6 +138,18 @@ function rootOf(doc: Y.Doc): Y.Map<unknown> {
   return doc.getMap('ROOT');
 }
 
+/** 契约 §12.2 通用前置（SA10-m1）：`validateLogicalSnapshot(proposed)` 必须等于该案 oracle 期望。
+ *  `proposed` = 该 mutation 完成后的完整 ROOT logical snapshot（成功案 oracle=true；N1/N4/N5
+ *  的值域拒绝类失败案 oracle=false）。逐案显式传入，不得以「核心行为已绿」省略。 */
+function expectProposedOracle(derived: DerivedSchema, proposed: unknown, expectedOk: boolean): void {
+  const v = validateLogicalSnapshot(derived, proposed);
+  expect(
+    v.ok,
+    `proposed 全量 oracle 期望 ${expectedOk}；实际 ${v.ok}`
+      + `（issues=${v.ok ? '[]' : JSON.stringify(v.issues).slice(0, 300)}）`,
+  ).toBe(expectedOk);
+}
+
 /** 成功面统一断言：`{ok:true}` + 恰 1 update + read-back ≡ proposed + 载体拓扑（维度 2）。 */
 function applyAndExpectSuccess(
   derived: DerivedSchema,
@@ -144,6 +158,7 @@ function applyAndExpectSuccess(
   proposed: unknown,
 ): { result: ApplyValidatedMutationResult; events: { count: number; bytes: number[] } } {
   expectValidBaseline(derived, doc);
+  expectProposedOracle(derived, proposed, true);
   const ev = eventsOf(doc);
   const r = applyValidatedMutation(derived, doc, mutation);
   expect(r.ok, r.ok ? '' : `合法写必须成功（期望 ok:true）；实际 issues=${JSON.stringify(r.issues)}`).toBe(true);
@@ -156,13 +171,18 @@ function applyAndExpectSuccess(
   return { result: r, events: ev };
 }
 
-/** 失败面统一断言：`{ok:false}` + 0 update + 状态字节不变（失败判定先于任何 live 写）。 */
+/** 失败面统一断言：`{ok:false}` + 0 update + 状态字节不变（失败判定先于任何 live 写）。
+ *  `proposed`/`expectedOracleOk` 为契约 §12.2 的逐案全量 oracle 前置（SA10-m1）——值域拒绝类
+ *  失败案的 proposed 本身必须 oracle=false，构造回落在合法基线不可达（P2）。 */
 function applyAndExpectFailure(
   derived: DerivedSchema,
   doc: Y.Doc,
   mutation: MutationEnvelope,
+  proposed: unknown,
+  expectedOracleOk: boolean,
 ): MutationIssue[] {
   expectValidBaseline(derived, doc);
+  expectProposedOracle(derived, proposed, expectedOracleOk);
   const before = stateBytes(doc);
   const ev = eventsOf(doc);
   const r = applyValidatedMutation(derived, doc, mutation);
@@ -182,9 +202,11 @@ function expectValueDomainIssues(issues: MutationIssue[], payloadPath: Array<str
   expect(text, '值域拒绝不得退化为内部错误（DOCRT-E20x）').not.toMatch(/DOCRT-E20\d/);
   for (const issue of issues) {
     expect(issue.message, 'issue 必须属值域词（S6 拒绝，不得到达构造回落）').toMatch(VALUE_DOMAIN_MESSAGE);
-    // path 指向 payload 子树（或 payload 所在边界）：绝不指向构造/导航内部位置。
-    expect(issue.path.length).toBeGreaterThanOrEqual(payloadPath.length - 1);
-    for (let i = 0; i < payloadPath.length - 1 && i < issue.path.length; i++) {
+    // path 指向 payload 字段（允许指向 payload 内后代）；不得退到 payload 父位，也不得指向
+    // 构造/导航内部位置（契约 §12.2 / P2 字面：path 指向 payload）。
+    expect(issue.path.length, 'issue.path 必须覆盖完整 payload 字段路径（不得回退到父位）')
+      .toBeGreaterThanOrEqual(payloadPath.length);
+    for (let i = 0; i < payloadPath.length; i++) {
       expect(issue.path[i]).toBe(payloadPath[i]);
     }
   }
@@ -398,7 +420,13 @@ describe('issue #486 K1–K14：union 穿越合法写的 detached 构造必须�
 describe('issue #486 N1–N5：负控——修复不得变成过度接受（非法 payload 仍领域拒绝 + 零写入）', () => {
   it('N1 (A) proposed 对唯一值合法成员 a 非法（object 对 v?:string）⇒ ok:false + 0 update + 零写入', () => {
     const { derived, doc } = fixtureOf(TEXT_A, { content: { kind: 'a' } });
-    const issues = applyAndExpectFailure(derived, doc, { op: 'set', path: ['content', 'v'], value: { q: 1 } });
+    const issues = applyAndExpectFailure(
+      derived,
+      doc,
+      { op: 'set', path: ['content', 'v'], value: { q: 1 } },
+      { content: { kind: 'a', v: { q: 1 } } },
+      false,
+    );
     expect(issues[0]?.path).toEqual(['content', 'v']);
     expect(issues[0]?.message).toMatch(/联合成员|类型不匹配/);
     // 目标位未被写入（零写入的载体面证据）
@@ -429,17 +457,29 @@ describe('issue #486 N1–N5：负控——修复不得变成过度接受（非�
 
   it('N4 (E1) 非法 payload {kind:"z"} ⇒ ok:false + 0 update + 零写入（值域拒绝不得因值驱动而漏检）', () => {
     const { derived, doc } = fixtureOf(TEXT_E, { content: { kind: 'x', v: 's' } });
-    const issues = applyAndExpectFailure(derived, doc, { op: 'set', path: ['content'], value: { kind: 'z' } });
+    const issues = applyAndExpectFailure(
+      derived,
+      doc,
+      { op: 'set', path: ['content'], value: { kind: 'z' } },
+      { content: { kind: 'z' } },
+      false,
+    );
     expectValueDomainIssues(issues, ['content']);
   });
 
   it('N5 (F) enrichment 缺必填 reason ⇒ ok:false + 0 update + 零写入 + 不得退化为 E205', () => {
     const { derived, doc } = fixtureOf(TEXT_482_CONTENT, root482Content({ kind: 'image', mediaId: 'x' }));
-    const issues = applyAndExpectFailure(derived, doc, {
-      op: 'set',
-      path: ['messages', 'm1', 'content', 'enrichment'],
-      value: { status: 'failed', at: 1 },
-    });
+    const issues = applyAndExpectFailure(
+      derived,
+      doc,
+      {
+        op: 'set',
+        path: ['messages', 'm1', 'content', 'enrichment'],
+        value: { status: 'failed', at: 1 },
+      },
+      root482Content({ kind: 'image', mediaId: 'x', enrichment: { status: 'failed', at: 1 } }),
+      false,
+    );
     expectValueDomainIssues(issues, ['messages', 'm1', 'content', 'enrichment']);
     expect(issues[0]?.message).toMatch(/缺少必填字段/);
     expect(JSON.stringify(issues)).not.toContain('E205');
@@ -493,19 +533,37 @@ describe('issue #486 G1–G3：绿锁——嵌套写不需要新导航语义；�
 describe('issue #486 P2：parity 反向——失败面（oracle=false）由 S6 值域拒绝，不到达 buildUnion 回落分支', () => {
   it('N1/N4/N5 的 issues 均为值域词、path 指向 payload、0 update（外部可观察；不以 mock 强行进入回落）', () => {
     const a = fixtureOf(TEXT_A, { content: { kind: 'a' } });
-    const issuesA = applyAndExpectFailure(a.derived, a.doc, { op: 'set', path: ['content', 'v'], value: { q: 1 } });
+    const issuesA = applyAndExpectFailure(
+      a.derived,
+      a.doc,
+      { op: 'set', path: ['content', 'v'], value: { q: 1 } },
+      { content: { kind: 'a', v: { q: 1 } } },
+      false,
+    );
     expectValueDomainIssues(issuesA, ['content', 'v']);
 
     const e = fixtureOf(TEXT_E, { content: { kind: 'x', v: 's' } });
-    const issuesE = applyAndExpectFailure(e.derived, e.doc, { op: 'set', path: ['content'], value: { kind: 'z' } });
+    const issuesE = applyAndExpectFailure(
+      e.derived,
+      e.doc,
+      { op: 'set', path: ['content'], value: { kind: 'z' } },
+      { content: { kind: 'z' } },
+      false,
+    );
     expectValueDomainIssues(issuesE, ['content']);
 
     const f = fixtureOf(TEXT_482_CONTENT, root482Content({ kind: 'image', mediaId: 'x' }));
-    const issuesF = applyAndExpectFailure(f.derived, f.doc, {
-      op: 'set',
-      path: ['messages', 'm1', 'content', 'enrichment'],
-      value: { status: 'failed', at: 1 },
-    });
+    const issuesF = applyAndExpectFailure(
+      f.derived,
+      f.doc,
+      {
+        op: 'set',
+        path: ['messages', 'm1', 'content', 'enrichment'],
+        value: { status: 'failed', at: 1 },
+      },
+      root482Content({ kind: 'image', mediaId: 'x', enrichment: { status: 'failed', at: 1 } }),
+      false,
+    );
     expectValueDomainIssues(issuesF, ['messages', 'm1', 'content', 'enrichment']);
   });
 });
