@@ -37,6 +37,10 @@
  * guard condition path (retryable CAS rejection); guard evaluation precedes
  * schema validation and never enters a Yjs transaction. Guard-less envelopes keep
  * byte-identical behavior (optional key only).
+ *
+ * issue #482 审计裁决 R-6/R-7/R-12/R-13：换根导航按剩余路径容许性偏好匹配成员
+ * （`probeUnion` 非抛出探测）；无匹配 / 无容许匹配 = `UnionViewMismatchError` → 领域
+ * 拒绝零写入（E204 保留给两树分歧）。
  */
 import * as Y from 'yjs';
 import type { BoundaryMutationPayload, DerivedSchema, MutationBoundaryPlan, StructureNode, ValidateResult } from '@nomicore/vfsl';
@@ -517,8 +521,12 @@ export function navigateLive(
   let live: unknown = rootMap;
   let logical: unknown = logicalRoot;
   let node = rootNode;
-  for (const seg of path) {
-    const resolved = resolveNode(node, live, logical, resolve);
+  for (let i = 0; i < path.length; i++) {
+    const seg = path[i]!;
+    // issue #482 R-6 / R-13：hint = 本步起的剩余路径（含本步段）——union 位按「子树可容许
+    // 剩余路径」偏好成员（覆盖字符串段 / 数值段步入 union 数组 / 更深消歧）；终点解析不传
+    // hint（整值 set 构造节点沿 HEAD 语义，R-8 / T1）
+    const resolved = resolveNode(node, live, logical, resolve, path.slice(i));
     if (resolved.kind === 'map') {
       if (carrierOf(live) !== 'Y.Map' || typeof seg !== 'string') {
         throw new DerivedInvariantError('validated map path 与 live Y.Map 载体不一致');
@@ -544,22 +552,118 @@ export function navigateLive(
   return { live, node: resolveNode(node, live, logical, resolve) };
 }
 
+/** issue #482 审计裁决 R-7：换根导航在 union 位找不到「视角 = 边界逻辑值」（给定 hint 时还须
+ *  「子树可容许 hint」）的成员。最外层 `resolveNode` 是唯一抛出点；内层 `probeUnion` 恒不抛出。
+ *  mutation-local S7 捕获后转领域拒绝零写入。其余 `DerivedInvariantError`（两树分歧：载体
+ *  不一致 / 非 union 节点缺字段 / 穿越终态）仍 → E204。
+ *  @internal 包内共享（mutation-local.ts navOrReject 消费）；不经 index.ts 导出。 */
+export class UnionViewMismatchError extends DerivedInvariantError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'UnionViewMismatchError'; // 基类构造器已置 'DerivedInvariantError'，子类须覆写方可辨（m-8）
+  }
+}
+
+/** 成员视角 = 边界逻辑值？（HEAD resolveNode 循环体判定逐字搬迁：载体相容 ∧ walk 无 issue ∧ 值等） */
+function matchesView(
+  node: StructureNode,
+  live: unknown,
+  logical: unknown,
+  resolve: (node: StructureNode) => StructureNode,
+): boolean {
+  if (!carrierCompatible(node, live)) return false;
+  const trial = walk(node, live, [], resolve);
+  return trial.kind !== 'issue' && logicalValuesEqual(trial.snapshot, logical);
+}
+
+/** 结构树路径可容许性（只读导航偏好；与 vfsl drillStep「任一成员出现即存在」同向；Record 槽
+ *  优先规则与 childNodeOf 同款）。segs[i..] 为待容许段：union → 任一成员可容许；map → Record
+ *  槽优先、否则精确字段；array → 整数下标；leaf / plain / xml-fragment / root → 终态不接纳
+ *  下钻。终止：成员图无环（E106）+ 每步 i 严格递增。 */
+function admitsPath(
+  node: StructureNode,
+  segs: Path,
+  i: number,
+  resolve: (node: StructureNode) => StructureNode,
+): boolean {
+  if (i >= segs.length) return true;
+  const current = resolve(node); // 缺名 / 环（手造）→ 抛错 → 与 HEAD resolveNode 同通道 E204
+  const seg = segs[i]!;
+  switch (current.kind) {
+    case 'union': return current.members.some((m) => admitsPath(m, segs, i, resolve));
+    case 'map': {
+      if (typeof seg !== 'string') return false;
+      const record = current.fields.length === 1 && current.fields[0]?.name === '<key>'
+        ? current.fields[0].node
+        : undefined;
+      const child = record ?? current.fields.find((f) => f.name === seg)?.node;
+      return child !== undefined && admitsPath(child, segs, i + 1, resolve);
+    }
+    case 'array': return typeof seg === 'number' && admitsPath(current.element, segs, i + 1, resolve);
+    default: return false;
+  }
+}
+
+/** 非抛出探测（R-12）：按成员声明序返回 { first: 首个视角匹配成员, admitting: 首个「视角匹配
+ *  ∧ 子树容许 hint」成员 }。hint 为 undefined 时二者同值（HEAD 语义）。嵌套 union / ref→union
+ *  成员递归同样非抛出——内层无匹配即返回空，外层继续其余成员。 */
+function probeUnion(
+  node: StructureNode,
+  live: unknown,
+  logical: unknown,
+  resolve: (node: StructureNode) => StructureNode,
+  hint: Path | undefined,
+): { first: StructureNode | undefined; admitting: StructureNode | undefined } {
+  let current = resolve(node);
+  if (current.kind === 'root') current = resolve(current.node);
+  if (current.kind !== 'union') {
+    if (!matchesView(current, live, logical, resolve)) return { first: undefined, admitting: undefined };
+    const admits = hint === undefined || admitsPath(current, hint, 0, resolve);
+    return { first: current, admitting: admits ? current : undefined };
+  }
+  let first: StructureNode | undefined;
+  let admitting: StructureNode | undefined;
+  for (const member of current.members) {
+    const r = probeUnion(member, live, logical, resolve, hint); // 永不抛出（R-12）
+    if (first === undefined) first = r.first;
+    if (admitting === undefined) admitting = r.admitting;
+    if (admitting !== undefined) break; // 声明序首个容许匹配已得
+  }
+  return { first, admitting };
+}
+
+/**
+ * union 位成员解析（唯一抛出点，最外层）：hint = 本步起的剩余路径（含本步段）；终点解析不传
+ * hint（整值 set 构造节点沿 HEAD 语义，R-8 / T1）。R-6 / R-12 / R-13 加固落地。
+ */
 function resolveNode(
   node: StructureNode,
   live: unknown,
   logical: unknown,
   resolve: (node: StructureNode) => StructureNode,
+  hint?: Path,
 ): StructureNode {
   let current = resolve(node);
   if (current.kind === 'root') current = resolve(current.node);
   if (current.kind !== 'union') return current;
-  for (const member of current.members) {
-    const candidate = resolveNode(member, live, logical, resolve);
-    if (!carrierCompatible(candidate, live)) continue;
-    const trial = walk(candidate, live, [], resolve);
-    if (trial.kind !== 'issue' && logicalValuesEqual(trial.snapshot, logical)) return candidate;
+  const { first, admitting } = probeUnion(current, live, logical, resolve, hint);
+  if (hint === undefined) {
+    if (first !== undefined) return first; // 终点：HEAD 语义
+    throw new UnionViewMismatchError('换根导航未找到「视角等于边界逻辑值」的联合成员');
   }
-  throw new DerivedInvariantError('validated union 无 live/logical 匹配成员');
+  if (admitting !== undefined) return admitting; // R-6 / R-13
+  throw new UnionViewMismatchError(
+    `换根导航未找到「视角等于边界逻辑值且子树可容许剩余路径 ${renderPath(hint)}」的联合成员`,
+  ); // R-7 / R-14
+}
+
+/** path 渲染仅用于导航失败 message 文本（私有重定义，沿 install-verify 先例）。 */
+function renderPath(path: readonly (string | number)[]): string {
+  return path.length === 0 ? 'ROOT'
+    : path.reduce<string>(
+      (acc, seg) => (typeof seg === 'number' ? `${acc}[${seg}]` : `${acc}.${String(seg)}`),
+      'ROOT',
+    );
 }
 
 function logicalValuesEqual(a: unknown, b: unknown): boolean {

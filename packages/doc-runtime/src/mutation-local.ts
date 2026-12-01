@@ -48,6 +48,10 @@
  *
  * 模块边界：包内 @internal（不经 index.ts 公共入口导出）；全部拒绝先于任何
  * live Y.Doc 写（禁 write-then-undo——Owner 2026-09-05T16:08Z §4）。
+ *
+ * issue #482 审计裁决 R-6/R-7/R-12/R-13：S7 换根导航按剩余路径容许性偏好匹配成员
+ * （mutation.ts `probeUnion` 非抛出探测）；无匹配 / 无容许匹配 = `UnionViewMismatchError`
+ * → `navOrReject` 领域拒绝零写入（E204 保留给两树分歧）。
  */
 import * as Y from 'yjs';
 import type { DerivedSchema, StructureNode } from '@nomicore/vfsl';
@@ -64,7 +68,7 @@ import { makeRefResolver } from './resolve.js';
 import { carrierOf, probeRoot } from './carrier.js';
 import { buildDetachedValue } from './detached-build.js';
 import type { PreparedCommit } from './mutation.js';
-import { navigateLive } from './mutation.js';
+import { navigateLive, UnionViewMismatchError } from './mutation.js';
 import type { MutationIssue } from './mutation.js';
 import { DerivedInvariantError } from './fatal.js';
 import type { BoundaryCommitFacts, VerifyPlan } from './install-verify.js';
@@ -89,6 +93,26 @@ function failIssue(path: Array<string | number>, message: string): { kind: 'fail
 
 function issueAt(path: Array<string | number>, message: string): MutationIssue {
   return { message, path };
+}
+
+/** issue #482 审计裁决 R-7：S7 换根导航的 union 无匹配 / 无容许匹配 → 领域拒绝（零写入，
+ *  path = [...prefix]），其余异常原样上抛（E204 / E205 分类不变）。文案只陈述导航事实
+ *  （M-1(c)），不断言基线非法（对非法基线与 R-14 合法基线同为真）。@internal 包内私有。 */
+function navOrReject<T>(
+  prefix: Array<string | number>,
+  fn: () => T,
+): { kind: 'ok'; value: T } | { kind: 'fail'; issues: MutationIssue[] } {
+  try {
+    return { kind: 'ok', value: fn() };
+  } catch (err) {
+    if (err instanceof UnionViewMismatchError) {
+      return failIssue(
+        [...prefix],
+        `${err.message}——无法定位写入位，零写入；可改为对该边界整体 set（kind=target）`,
+      );
+    }
+    throw err;
+  }
 }
 
 /** ValidateResult → MutationIssue[]（vfsl ok:true 分支无 issues——调用点已判 !ok）。 */
@@ -453,7 +477,10 @@ export function prepareLocalMutation(derived: DerivedSchema, doc: Y.Doc, mutatio
       const applied = applyMutationAtBoundary(derived, plan, walked.snapshot, payload);
       if (!applied.ok) return { kind: 'fail', issues: issuesOf(applied.result) };
       // 提交目标解析（union 位经换根导航以提取逻辑值消歧；数组操作目标必须为 array）
-      const resolvedTarget = navigateLive(boundaryLive as Y.Map<unknown>, boundaryNode, walked.snapshot, [], resolve);
+      // #482 R-7：union 位无匹配 / 无容许匹配 → 领域拒绝零写入（path = plan.prefix = 完整目标路径）
+      const navigation = navOrReject(plan.prefix, () => navigateLive(boundaryLive as Y.Map<unknown>, boundaryNode, walked.snapshot, [], resolve));
+      if (navigation.kind === 'fail') return { kind: 'fail', issues: navigation.issues };
+      const resolvedTarget = navigation.value;
       const resolvedNode = resolve(resolvedTarget.node);
       if (resolvedNode.kind !== 'array') {
         throw new DerivedInvariantError('array mutation 目标结构节点非 array（两树分歧）');
@@ -517,7 +544,9 @@ export function prepareLocalMutation(derived: DerivedSchema, doc: Y.Doc, mutatio
       let facts: BoundaryCommitFacts;
       const rootLive = boundaryLive as Y.Map<unknown>;
       if (mutation.op === 'array-insert' || mutation.op === 'array-delete') {
-        const resolvedTarget = navigateLive(rootLive, boundaryNode, boundaryLogical, plan.relPath, resolve);
+        const arrayNav = navOrReject(plan.prefix, () => navigateLive(rootLive, boundaryNode, boundaryLogical, plan.relPath, resolve));
+        if (arrayNav.kind === 'fail') return { kind: 'fail', issues: arrayNav.issues };
+        const resolvedTarget = arrayNav.value;
         const resolvedNode = resolve(resolvedTarget.node);
         if (resolvedNode.kind !== 'array') {
           throw new DerivedInvariantError('array mutation 目标结构节点非 array（两树分歧）');
@@ -539,14 +568,17 @@ export function prepareLocalMutation(derived: DerivedSchema, doc: Y.Doc, mutatio
           facts = { kind: 'delete-range', target, index: mutation.index!, count: mutation.count!, beforeLength };
         }
       } else {
-        const parentNav = navigateLive(rootLive, boundaryNode, boundaryLogical, plan.relPath.slice(0, -1), resolve);
-        const parentMap = parentNav.live as Y.Map<unknown>;
+        const parentNav = navOrReject(plan.prefix, () => navigateLive(rootLive, boundaryNode, boundaryLogical, plan.relPath.slice(0, -1), resolve));
+        if (parentNav.kind === 'fail') return { kind: 'fail', issues: parentNav.issues };
+        const parentMap = parentNav.value.live as Y.Map<unknown>;
         const key = plan.relPath[plan.relPath.length - 1]!;
         if (mutation.op === 'delete') {
           commit = { kind: 'delete', parent: parentMap, key: key as string };
           facts = { kind: 'delete', parent: parentMap, key: key as string };
         } else {
-          const targetStep = navigateLive(rootLive, boundaryNode, boundaryLogical, plan.relPath, resolve);
+          const targetNav = navOrReject(plan.prefix, () => navigateLive(rootLive, boundaryNode, boundaryLogical, plan.relPath, resolve));
+          if (targetNav.kind === 'fail') return { kind: 'fail', issues: targetNav.issues };
+          const targetStep = targetNav.value;
           const built = buildDetachedValue(derived, targetStep.node, mutation.value, mutation.path);
           if (built.kind === 'issue') return failIssue(built.issue.path, built.issue.message);
           commit = { kind: 'set', parent: parentMap, key: key as string, value: built.value };

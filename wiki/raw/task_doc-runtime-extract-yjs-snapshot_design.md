@@ -2,7 +2,7 @@
 
 - 任务：功能开发（Feature）· 新建 workspace 包 `@nomicore/doc-runtime`，实现 `extractYjsSnapshot(derived, doc)`——只读固定 ROOT，严格区分 Yjs 载体，fail-fast 单 issue，成功返回普通 logical ROOT snapshot
 - 依据：任务简报 `wiki/raw/task_doc-runtime-extract-yjs-snapshot.md`（含 SA6 冻结契约与红灯记录）；`task_doc-runtime-extract-yjs-snapshot_relevant_decisions.md`（ADR-0001…0007 摘录，ADR-0007 为直接依据）；`task_doc-runtime-extract-yjs-snapshot_conflict_report.md`（SA8 前置门禁 verdict: clear / 0 冲突点）；SA6 红灯测试 `packages/doc-runtime/test/extract-yjs-snapshot.test.ts`（21 用例 10 组，构造性红灯：`Cannot find module '../src/index.js'`）
-- 状态：**R2.1（SA2 R2 复审 pass 后的文档 touch-up，零机制变更）** · 2026-08-22 · SA1。评审历史：R1 reject（`task_doc-runtime-extract-yjs-snapshot_sa2_review.md`——2 CRITICAL / 3 MAJOR / 3 MINOR，R2 逐条落实）；R2 复审 **pass**（设计定稿，遗留 R-1/R-2 两项 MINOR 文档 touch-up，本版完成——见文末回应表 R2.1 节）；SA2 附录 B/C 实测证据（A1–E2/N1–N4/Q1–Q5b）已并入 §9 依据表
+- 状态：**R2.1（SA2 R2 复审 pass 后的文档 touch-up，零机制变更）** · 2026-08-22 · SA1。评审历史：R1 reject（`task_doc-runtime-extract-yjs-snapshot_sa2_review.md`——2 CRITICAL / 3 MAJOR / 3 MINOR，R2 逐条落实）；R2 复审 **pass**（设计定稿，遗留 R-1/R-2 两项 MINOR 文档 touch-up，本版完成——见文末回应表 R2.1 节）；SA2 附录 B/C 实测证据（A1–E2/N1–N4/Q1–Q5b）已并入 §9 依据表 · **R2.4（issue #482 回写，2026-12-01）**：union 提取键空间并集深合并——见文末 R2.4 节
 - 冻结接缝（本设计不收窄、只落实）：SA6 测试锚定的 `extractYjsSnapshot(derived: DerivedSchema, doc: Y.Doc)` 经 `packages/doc-runtime/src/index.ts` 导出；`{ ok, issues }` 结果联合；`ExtractIssue` 四字段与 expected/actual 五值词汇表
 
 ---
@@ -13,7 +13,7 @@
 
 1. **ROOT 探针（§4.2）**：`doc.getMap('ROOT')` → `getArray` → `getXmlFragment` → `getText` 四级 try/catch 级联探针（设计期实测 yjs@13.6.32：异型构造函数全部抛同一句 "already been defined with a different constructor"，探针收敛为 `path: []` 单 issue，绝不外抛——SA6 冻结契约 T1/T2 锚点）；ROOT 缺席时 `getMap` 惰性创建空 map（实测 0 个 update 事件，update 层面零副作用）。
 2. **节点遍历全景表（§4.3）**：8 种结构树节点 × 期望载体 × 快照产出。map/Record → `Y.Map`、array → `Y.Array`、xml-fragment → `Y.XmlFragment`（快照值 = `toString()` XML 字符串投影）、leaf/plain → `plain value`（不可下钻终态）。**缺失字段与未知键一律不报不进快照**（ADR-0007「ROOT 载体提取和逻辑校验」两步分离；属 validateLogicalSnapshot 逻辑域）。
-3. **union 试验语义（§4.5）**：判别式**结构树提取永不读取**（`node.discriminator` 对提取器是死数据）——成员按声明序做「试验提取」，**第一步恒为成员根载体前置判定**（R2/#5：live 值对成员根的载体不匹配 → 拒 + 真 issue，杜绝 TypeError→E100 误分类与全可选成员裸接受）；Record 形成员**无缺失概念、试验 = 直接 walk**（R2/#1：`'<key>'` 是字面段名，按「缺必填」字面实现会恒软拒、违反 any-of）。试验三结局（接受 / 真 issue / 软拒=缺必填），首个接受者胜；全拒时按声明序报首个真 issue，全软拒时回退成员 0。这使 ADR-0003「缓存的缺失/存在不得改变任何可观测行为」成为**构造性事实**而非约定。
+3. **union 试验语义（§4.5）**：判别式**结构树提取永不读取**（`node.discriminator` 对提取器是死数据）——成员按声明序做「试验提取」，**第一步恒为成员根载体前置判定**（R2/#5：live 值对成员根的载体不匹配 → 拒 + 真 issue，杜绝 TypeError→E100 误分类与全可选成员裸接受）；Record 形成员**无缺失概念、试验 = 直接 walk**（R2/#1：`'<key>'` 是字面段名，按「缺必填」字面实现会恒软拒、违反 any-of）。试验三结局（接受 / 真 issue / 软拒=缺必填）；提交层**试验全部成员、深合并所有结构接受成员的快照视角**（R2.4 #482：快照键空间 = 联合键空间并集；单接受者直返），全拒时按声明序报首个真 issue，全软拒时回退成员 0。这使 ADR-0003「缓存的缺失/存在不得改变任何可观测行为」成为**构造性事实**而非约定。
 4. **plain 值深拷贝（§4.6）**：实测 yjs 对 plain 值 `get()` 返回**原引用**（非解码副本），故快照必须显式深拷贝才能兑现 AC4 解耦；拷贝器强制 JSON 值域断言——**原型守卫**（Date/类实例 → 真 issue，R2/#3 禁静默投影 `{}`）、bigint/数组内 undefined → 真 issue（R2/#2 实测可达、含跨端传播）、`__proto__` own-key 经 defineProperty 安全拷贝（R2/#8）——兑现冻结契约「snapshot 无 Yjs 对象泄漏」；违规 actual 词表并入 D9 家族偏离申报（R2/#4）。
 5. **崩溃边界（§4.8）**：全函数体顶层 try/catch → `DOCRT-E100` 结构化返回（对齐 vfsl `parseVfsl`/`evaluate`/`validateLogicalSnapshot` 三接缝同款纪律）；可达性表按 SA2 实证口径重写（R2/#2：bigint/Date 为**可达真 issue 路径**而非 E100）。
 
@@ -27,15 +27,15 @@
 | D2 | ROOT 载体 = 四级 getter 探针级联，**不读 `doc.share`** | SA6 冻结契约明文锚定「getMap 原生 throw 必须收敛」；探针只用公共 API；次级探针仅在 ROOT 确已存在（首探针已抛）时执行，无创建副作用（P1b/P2c/P3d） | `doc.share.get('ROOT')` 内部注册表（非公共 API，且绕开 SA6 锚定的 throw 收敛路径）；try/catch 解析错误文本（脆，依赖 yjs 报错文案） |
 | D3 | ROOT 缺席 → `getMap('ROOT')` 惰性空 map，snapshot `{}` / 空字段 | SA6 冻结契约「ROOT 缺失按空 map，不外抛」；实测创建不触发任何 update 事件（P4：0 events、toJSON 出现 `ROOT:{}` 但 state 层零内容） | 视缺席为错误（冻结契约明文反对）；用 `doc.share.has` 预检避开创建（同 D2 被否理由） |
 | D4 | 缺失字段（required 与 optional 同等）与未知键：**不报、不下钻、不进快照** | SA6 冻结契约「缺失字段不报结构错……缺失/未知键属 validateLogicalSnapshot 逻辑域」；`get() === undefined` 视同缺席（对齐 validate.ts:159 `present()` 冻结惯例，P16 实测 set(k,undefined) → has/get 语义） | 提取期报缺失/未知键（越权逻辑域，破坏两步分离）；把 undefined 值拷进快照（破坏 JSON 往返断言） |
-| D5 | union 试验语义：**第一步成员根载体前置判定**（R2/#5）→ Record 形成员特例（试验 = 直接 walk，键集即在场集，R2/#1）→ 封闭 map 形字段声明序扫描（缺必填置软标记）；三结局（接受 / 真 issue / 软拒），首个接受者胜；全拒 → 首个真 issue；全软拒 → 回退成员 0 | any-of（ADR-0003）+ 提取期容忍缺失（D4）的合取必然产物：缺失容忍使成员选择欠定，必须确定性仲裁；前置判定杜绝「live 非 Y.Map 时调 map API → TypeError → E100」与「全可选成员裸接受」两个病态（SA2 #5）；Record 的 `'<key>'` 是**字面段名**（evaluate.ts:107 `optional:false`），按缺必填字面实现会恒软拒 Record 成员（SA2 B-3 实证反例）；全软拒回退保证「结构不裁决时不吞掉逻辑校验素材」 | **判别式主选（被否——核心论证见 §4.5.3）**：kind 值属值语义（leaf 节点不携带字面量），判别式主选使 `node.discriminator` 缺失/存在改变可观测输出，直接违反 ADR-0003 判别式缓存条款；**无前置判定的字段序直扫（R1 原案，被否——SA2 #5：载体病态两例）** |
+| D5 | union 试验语义：**第一步成员根载体前置判定**（R2/#5）→ Record 形成员特例（试验 = 直接 walk，键集即在场集，R2/#1）→ 封闭 map 形字段声明序扫描（缺必填置软标记）；三结局（接受 / 真 issue / 软拒）；提交层**试验全部成员、不在首个接受处短路**，≥1 成员结构接受 → **深合并全部接受成员的快照视角**（单接受者直返；R2.4 §4.5.2）；全拒 → 首个真 issue；全软拒 → 回退成员 0 | any-of（ADR-0003）+ 提取期容忍缺失（D4）的合取必然产物：缺失容忍使成员选择欠定，必须确定性仲裁；前置判定杜绝「live 非 Y.Map 时调 map API → TypeError → E100」与「全可选成员裸接受」两个病态（SA2 #5）；Record 的 `'<key>'` 是**字面段名**（evaluate.ts:107 `optional:false`），按缺必填字面实现会恒软拒 Record 成员（SA2 B-3 实证反例）；全软拒回退保证「结构不裁决时不吞掉逻辑校验素材」 | **判别式主选（被否——核心论证见 §4.5.3）**：kind 值属值语义（leaf 节点不携带字面量），判别式主选使 `node.discriminator` 缺失/存在改变可观测输出，直接违反 ADR-0003 判别式缓存条款；**无前置判定的字段序直扫（R1 原案，被否——SA2 #5：载体病态两例）**；**首个接受者胜（R2 原案——#482 证伪：被选中成员决定快照键集，合法数据有损）**；**浅合并 / 同键取首个接受者（嵌套同名异形下沉一层复现）**；**Record 形成员 carve-out（与 owner 裁决①/契约 E-0 冲突）** |
 | D6 | 快照 plain 值 = **显式深拷贝 + JSON 值域断言 + 原型守卫 + own-key 安全写入**（R2/#3/#8：普通对象仅 `proto === Object.prototype \|\| null` 放行，Date/类实例 → 真 issue；键一律 defineProperty 写入，`__proto__` own-key 不落原型） | 实测 P15/P15b：yjs 对 plain 值 `get()` 返回原引用（含嵌套），浅引用即快照泄漏 live 状态（AC4 解耦红灯）；P22：plain 数组可内嵌 Y.Map；C1/C2：Date 可存可读且 `Object.keys` 投影为 `{}`——静默投影 = 数据语义蒸发的伪降级；Q3/Q4：defineProperty own-key + JSON 往返无损 | 直接引用（解耦红灯）；`structuredClone`（Y 类型抛 DataCloneError 且不区分错位类型）；`JSON.parse(JSON.stringify())`（undefined→null 静默规范化，违 loud 纪律）；Date 静默投影 `{}`（R1 原案隐含行为——SA2 #3 伪降级否决） |
 | D7 | XML 快照值 = `Y.XmlFragment.toString()` | 实测 P6/P6b：与 `toJSON()` 投影一致输出 `<p>Hello <b>world</b></p>`；属性保留（P21）；ADR-0003「JSON 快照中其值为 XML 字符串（与 Y.XmlFragment.toJSON() 投影一致）」 | 自研 XML 序列化器（重复造 yjs 已有投影；语义等价锚只要求结构与文本一致，yjs 投影天然满足） |
 | D8 | 结构树 ref 解析：包内迭代链走查（`derived.aliases`）+ **inFlight 环守卫先于 memo 命中**（R2.2/F-2 回写 SA3 实现序）+ 每调用 memo | ADR-0003「ref 不内联展开，解析动作由共享解析器完成」——但 vfsl 的 resolve.ts 是包内部件（index.ts 不导出），doc-runtime 只能基于公共数据 `derived.aliases` 自建同款 while 循环；**守卫前置修复 memo-first 序的手造环死循环**（SA4 A-3：A→B→A / 自引均 0ms 终止）——合法输入两序逐位一致，纯防御加固 | 给 vfsl 公共面新增解析器导出（本任务不许动 vfsl，AC1）；递归无环守卫（手造派生物成环 → 栈溢出绕过崩溃边界的可观测性）；**memo-first 守卫序（R1/R2 原案——SA4 F-2 证伪：手造环 + memo 场景死循环，已被 R2.2 回写）** |
 | D9 | **词汇表偏离家族统一申报（R2/#4 收编 SA8 note-5 裁决；R2.1/R-2 改判 function/symbol 归组；R2.3 增报第六词 'non-finite number'）**：① E100 崩溃边界 `expected/actual = 'internal'`；② plain 域违规 issue：`expected` 恒词汇表内 `'plain value'`，`actual` 用申报词——可达：`'bigint'`（A1/D2/E1）/ `'undefined'`（D1 数组元素）/ `'non-plain object'`（C1 Date/类实例，message 附 constructor 名）/ **`'function'` / `'symbol'`（N1–N3 plain 子树内嵌路由可达；直接位 A2/A3 set 期即抛不可达——R2.1 改判入可达组）** / **`'non-finite number'`（NaN/±Infinity：leaf 直存 / plain object 值 / plain array 元素 / 跨端 E1 均可达——SA5 §2 复现 [1]–[4]；风格与 `'non-plain object'` 同构（non- 否定短语、小写空格分隔稳定词）；owner review P1 修复指令即 B17「扩词需正当收益」裁量基准下的正当性依据——R2.3 增报）**。全部偏离报 SA4 复核（§10 登记） | 不抛错纪律（与 vfsl 三接缝同源）要求 catch-all 必须产出四字段 issue；SA6 冻结词汇表辖域 = 结构错位（expected 侧保持纯净），actual 侧扩展是**真实可观测输出**，按「设计如需偏离必须显式说明并由 SA4 复核」纪律必须申报——R1 只申报 'internal' 而 §4.6 散落代码注释零申报属同仓两种纪律（SA2 #4）；R2 原按「直接位不可达」把 function/symbol 归防御组，SA2 复审 N1–N3 实证内嵌可达、其词为可达可观测输出——改判入可达组（机制行为不变：尾分支真 issue + 词已申报）；R2.3 增报第六词 `'non-finite number'`——非有限值穿透即 `JSON.stringify` 静默 null 化、无信号击穿 INV-1（B12/B13 同判例伪降级），修复形态由 owner 立法冻结（number 拆支 + `Number.isFinite` 守卫） | expected/actual 用词汇表值冒充（不诚实）；省略字段（违约四字段形状）；不申报（SA8 note-5 明示否决）；function/symbol 维持「不可达防御」归类（R2 原案——SA2 N1–N3 证伪，可达输出必须入申报组） |
 | D10 | 提取器**零消费** `derived.values` / `derived.index` / `derived.aliasDocs` 等值域与文档域 | 两树正交纪律（镜像 validate.ts:4-6「结构树本文件零消费」的对称声明：extract 是结构树的第一个消费者，值域零消费）；SCHEMA/META 零接触（AC「只读取固定 ROOT」） | 借值树做成员选择（越域 + 引入 D5 已否决的判别式问题） |
-| D11 | v1 无显式工作预算，论证 + 登记为已知界 | 遍历深度 ≤ 结构树深度 ≤ `MAX_TYPE_NESTING = 100`（vfsl parser.ts:24）；union 试验成本受 fail-fast 与接受短路约束（§8 分析）；validateLogicalSnapshot 拥有 2×10⁸ 预算先例但那是全收集语义的需求，fail-fast 单 issue 快路径无对应攻击面 | 引入 WORK_LIMIT（无锚定攻击面；增加一个 SA6 未冻结的失败形态） |
+| D11 | v1 无显式工作预算，论证 + 登记为已知界 | 遍历深度 ≤ 结构树深度 ≤ `MAX_TYPE_NESTING = 100`（vfsl parser.ts:24）；union 试验成本受 fail-fast 约束；R2.4 起无接受短路，每 union 全成员试验，`m^深度` 上界不变（§4.10）；validateLogicalSnapshot 拥有 2×10⁸ 预算先例但那是全收集语义的需求，fail-fast 单 issue 快路径无对应攻击面 | 引入 WORK_LIMIT（无锚定攻击面；增加一个 SA6 未冻结的失败形态） |
 | D12 | `WalkResult` 恒**两结局**（`value \| issue`）——R1 的 `'undetermined'` 第三结局**删除**（R2/#7）：walkUnion 出口 3（全软拒回退）内联消化为 value/issue，永不向上传播（§4.5.4 终止论证） | R1 自己论证了 undetermined 永不逃逸 walkUnion 却保留三结局 + map/array 通路四个防御分支——规格噪音诱导 SA3 实现并测试「永不发生」的分支（SA2 #7）；删除后类型即不变式 | 保留三结局 + 三处「不可达防御」标注（SA2 给出的另一选项——不如直接删除：类型系统替注释承担不变式） |
-| D13 | **快照 map 构造统一安全写入纪律（R2.2/F-1）**：一切写快照对象的键（Record 动态键、封闭 map 字段、trialMember 成员快照）一律 `putSnapshotKey`（defineProperty 四描述符，与 §4.6 plain 值写入同款）——**禁赋值式** | SA4 A-4 实测：`out['__proto__'] = v` 命中原型 accessor——标量值键静默丢失、对象值原型劫持 + JSON 蒸发；Record 键来自 live 数据（`ymap.set('__proto__',v)` 公共 API 可达，keyPattern 零消费为 D4/B5 明文），快照缺键后 validateLogicalSnapshot 永难发现——端到端零信号静默丢失（B13/B15 同判例伪降级）；封闭字段名虽被 parser 拒绝（SA4 C 探针），统一纪律作防御纵深 | 赋值式写入 + 仅 Record 分支局部修（R1/R2 原案——SA4 F-1 证伪）；仅信任 parser 保护（防御单层，且 trialMember 侧构造同款赋值需人肉保持同步） |
+| D13 | **快照 map 构造统一安全写入纪律（R2.2/F-1）**：一切写快照对象的键（Record 动态键、封闭 map 字段、trialMember 成员快照、**union 视图合并 `mergeUnionViews`（R2.4）**）一律 `putSnapshotKey`（defineProperty 四描述符，与 §4.6 plain 值写入同款）——**禁赋值式** | SA4 A-4 实测：`out['__proto__'] = v` 命中原型 accessor——标量值键静默丢失、对象值原型劫持 + JSON 蒸发；Record 键来自 live 数据（`ymap.set('__proto__',v)` 公共 API 可达，keyPattern 零消费为 D4/B5 明文），快照缺键后 validateLogicalSnapshot 永难发现——端到端零信号静默丢失（B13/B15 同判例伪降级）；封闭字段名虽被 parser 拒绝（SA4 C 探针），统一纪律作防御纵深 | 赋值式写入 + 仅 Record 分支局部修（R1/R2 原案——SA4 F-1 证伪）；仅信任 parser 保护（防御单层，且 trialMember 侧构造同款赋值需人肉保持同步） |
 
 ---
 
@@ -102,11 +102,11 @@
 | INV-1 | ok:true ⇒ snapshot 是纯 JSON 值（`JSON.stringify` 往返全等，零 Yjs 引用） | D6 深拷贝 + JSON 值域断言 |
 | INV-2 | ok:true ⇒ snapshot 与 live doc 完全解耦（此后任意 live 突变不影响 snapshot） | D6（P15 实测 yjs 返回原引用 ⇒ 拷贝强制）+ D7（XML 每次现算字符串） |
 | INV-3 | ok:false ⇒ `issues.length === 1` 且 path/expected/actual 精确锚定首个错位节点，错误节点不继续下钻 | §4.3 全景表每行的「错位行为」列 + fail-fast 传播 |
-| INV-4 | 提取器输出与 `node.discriminator` 的存在/缺失无关 | D5：提取器不读取该字段（构造性保证） |
+| INV-4 | 提取器输出与 `node.discriminator` 的存在/缺失无关 | D5：提取器不读取该字段（构造性保证）；R2.4 锚：契约 F 组（剥离 + 篡改缓存，合法与非法文档均逐字节不变） |
 | INV-5 | 除惰性创建空 ROOT map（零 update 事件）外，doc 与 derived 双双零突变 | D2/D3 + 纯只读遍历 |
 | INV-6 | 任意输入（含异型 ROOT、手造派生物、对抗深嵌套）不外抛 | §4.8 崩溃边界 |
 | INV-7 | `SCHEMA` / `META` 名字空间零接触 | D2 探针只碰 `'ROOT'` |
-| INV-8 | 同一 (derived, doc) 输入 ⇒ 逐字节相同输出（确定性：无时间/随机/全局态/迭代序依赖） | §4.9 迭代序冻结（字段声明序 / keys 插入序 / 下标序 / 成员声明序） |
+| INV-8 | 同一 (derived, doc) 输入 ⇒ 逐字节相同输出（确定性：无时间/随机/全局态/迭代序依赖） | §4.9 迭代序冻结（字段声明序 / keys 插入序 / 下标序 / 成员声明序）；R2.4：**合并键序 = 首接受视角键序 + 后续视角新键按出现序追加** |
 
 ## §3. 公共契约与包布局
 
@@ -250,7 +250,7 @@ type WalkResult =
 | `xml-fragment` | `'Y.XmlFragment'` | `carrierOf` | `live.toString()`（D7：XML 字符串投影；属性保留、自闭合渲染为 `<x></x>`） | 非 `'Y.XmlFragment'`（含 plain XML 字符串——方向：expected Y.XmlFragment/actual plain value）→ 单 issue |
 | `leaf` | `'plain value'` | `carrierOf` | `copyPlainValue(live, path, '')`（§4.6 深拷贝 + 值域断言；标量/对象/数组皆可——值类型裁决属逻辑域） | 任一 Yjs 类型 → 单 issue（actual = 各自类型名，含 'Y.Text'）——错位方向二 |
 | `plain` | `'plain value'` | `carrierOf` | `copyPlainValue(live, path, '')`（与 leaf 同构——两者在提取语义下不可区分，区别只在写入校验域） | 任一 Yjs 类型 → 单 issue（plain 节点放 Y.Array → expected plain value/actual Y.Array，F4 方向二锚） |
-| `union{members, discriminator?}` | 由成员各自声明（union 无自身载体期望；试验语义见 §4.5） | 成员试验 | 接受成员的快照 | 全拒 → 单 issue（§4.5.2 仲裁） |
+| `union{members, discriminator?}` | 由成员各自声明（union 无自身载体期望；试验语义见 §4.5） | 成员试验 | **全部结构接受成员视角的深合并**（R2.4 #482 §4.5.2；单接受者直返其视角） | 全拒 → 单 issue（§4.5.2 仲裁） |
 | `ref{name}` | ——（解析后分发，D8） | —— | `walk(resolveStructureRef(node), live, path)` | 解析失败（缺名/环，手造派生物）→ 崩溃边界 E100 |
 
 伪代码（主体；省略类型注解的机械部分）：
@@ -387,27 +387,37 @@ function trialMember(member: StructureNode, live: unknown, path):
 - **其余形态成员**（array/xml-fragment/union/leaf/plain）：无「缺失」概念，**试验 = 直接 walk**（value → accept；issue → 拒 + issue）。
 
 > 统一表述：**试验与提交提取的唯一差异 = 封闭 map 形成员的「缺必填字段」从「跳过」（D4）变「软拒」**；其余一切形态（含 Record 形）试验与提交提取完全同构。软拒因此只在「成员自身字段层」产生——嵌套 union 的内部仲裁由该 union 自己的提交层完成（出口 3 回退），不向外层试验传播软标记。
+>
+> **R2.4 注记（#482）**：软拒/硬拒分类由 §4.5.2 消费——接受 → 收集快照视角；硬拒（携 issue）→ 首真 issue 候选；软拒（无 issue）→ 既不收集也不报错。§4.5.1 分类判定逻辑零变更。
 
-#### 4.5.2 提交层仲裁（唯一权威）
+#### 4.5.2 提交层仲裁（唯一权威；R2.4 #482 修订）
 
 ```ts
 function walkUnion(node, live, path): WalkResult {   // 恒两结局（D12）
-  let firstIssue: ExtractIssue | undefined;     // 声明序首个真 issue（跨试验保留）
-  for (const member of node.members) {          // 成员声明序（§4.9）
+  let firstIssue: ExtractIssue | undefined;     // 声明序首个真 issue（跨试验保留，与修订前同）
+  const accepted: unknown[] = [];               // #482：全部结构接受成员的快照视角（成员声明序）
+  for (const member of node.members) {          // 成员声明序（§4.9）——不再短路
     const t = trialMember(member, live, path);
-    if (t.accept) return { kind: 'value', snapshot: t.snapshot };   // 首个接受者胜（any-of + 声明序仲裁）
+    if (t.accept) { accepted.push(t.snapshot); continue; }   // 软拒 = 不收集；硬拒 = firstIssue 候选
     if (t.issue !== undefined && firstIssue === undefined) firstIssue = t.issue;
   }
-  if (firstIssue !== undefined) return { kind: 'issue', issue: firstIssue };  // 全拒但有真错位
-  // 全软拒：结构不裁决——回退成员 0 提交提取，把裁决权留给逻辑相位
+  if (accepted.length > 0) {                    // 出口 1（≥1 结构接受）
+    return { kind: 'value', snapshot: accepted.length === 1 ? accepted[0] : mergeUnionViews(accepted, path) };
+  }
+  if (firstIssue !== undefined) return { kind: 'issue', issue: firstIssue };  // 出口 2（逐字不变）
+  // 全软拒（出口 3，逐字不变）：结构不裁决——回退成员 0 提交提取，把裁决权留给逻辑相位
   return walk(resolveStructureRefOf(node.members[0]), live, path);
 }
 ```
 
-三条出口的语义：
-1. **接受**：any-of 兑现——重叠成员不是错误（ADR-0003），声明序前者胜保证确定性（INV-8）。Record 形与对象形成员均可接受时，声明序前者胜（SA2 红线 1b 的仲裁锚）。
-2. **全拒 + 真 issue**：报声明序首个真 issue。它最可能是「本应匹配的成员」的错误（判别式命中位），而声明序恰是求值器成员物化序——与 fixture（image 声明序第一）的直觉锚一致（§5 用例 U2/U3 验证）。
-3. **全软拒**：所有成员都只缺必填字段、无结构错位——该值在结构上无法归入任何成员，但**没有结构错误可报**。回退成员 0 提交提取：产出「成员 0 视角的在场字段快照」（缺的省略；Record 形成员 0 则按其键集提取），交给 validateLogicalSnapshot 报「缺少必填字段」。**不吞错误也不伪造错误**——两步分离的正直兑现。
+三条出口的语义（R2.4 修订后）：
+1. **接受（出口 1）**：any-of 兑现——重叠成员不是错误（ADR-0003）。**试验全部成员、不在首个接受处短路**；≥1 成员结构接受 → **深合并全部接受成员的快照视角**（`mergeUnionViews`），单接受者直接返回其视角（与修订前逐字节同输出）。快照键空间 = 联合键空间（v1-spec §物化：各成员字段键集之并集）的在场部分——**合法数据恒无损**（真实成员必接受；其余接受者视角 ⊆ 在场键集）。
+   - **合并规则（owner 裁决②）**：同键各视角均为对象（Y.Map 投影）→ 递归合并；均为数组（同一 Y.Array 投影）→ 按下标逐元素合并（长度必须相等）；标量 / null / XML 字符串 → 取首个（各视角按构造恒等）；对象键序 = 首视角键序 + 后续视角新键按出现序追加（INV-8 确定性）；一切键写入经 `putSnapshotKey`（D13——Record 动态键可达 `'__proto__'`）。
+   - **不可达态**：视角分类分歧（同一 live 载体的投影族恒同）或数组长度分歧 → throw → 顶层崩溃边界 `DOCRT-E100`（B19；禁静默取首/取并——可达的「异形」只有对象键集不同与数组元素对象形状不同，正是递归合并的用例）。
+   - **Record 形成员参与并集、无 carve-out**（B21；owner 裁决①无条件）：Record 成员视角 ⊇ 任何封闭成员视角，合并结果 = 在场键集。
+   - **合并键顺序**确定性见 §4.9；**复杂度**见 §4.10；**终止性**见 §4.5.4 注记。
+2. **全拒 + 真 issue（出口 2）**：报声明序首个真 issue（逐字不变）。它最可能是「本应匹配的成员」的错误（判别式命中位），而声明序恰是求值器成员物化序——与 fixture（image 声明序第一）的直觉锚一致（§5 用例 U2/U3 验证）。软拒不遮蔽硬拒的发现（与修订前同）。
+3. **全软拒（出口 3）**：所有成员都只缺必填字段、无结构错位——该值在结构上无法归入任何成员，但**没有结构错误可报**。回退成员 0 提交提取：产出「成员 0 视角的在场字段快照」（缺的省略；Record 形成员 0 则按其键集提取），交给 validateLogicalSnapshot 报「缺少必填字段」。**不吞错误也不伪造错误**——两步分离的正直兑现；合并只作用于出口 1，出口 3 逐字不变。
 
 #### 4.5.3 为什么判别式是死数据（D5 核心论证）
 
@@ -415,13 +425,16 @@ function walkUnion(node, live, path): WalkResult {   // 恒两结局（D12）
 
 1. **违反 ADR-0003 判别式缓存条款**：该条款要求「缓存的缺失/存在不得改变任何可观测行为（含错误输出）」。结构树的 leaf 节点**不携带字面量期望**（`kind: "image"` 的 `"image"` 只活在值 schema 的 enum 里，D10 禁读）——提取器无法用结构判据验证判别字段值。若判别式主选，`node.discriminator` 从「加速缓存」升格为「语义输入」，其缺失（SA6 注明判别式是**非契约缓存**，测试剥离合法）将改变输出——直接违反条款。§4.5.2 的仲裁**从不读取** `node.discriminator`，等价性由构造保证（INV-4）。
 2. **可构造反例**：全软拒场景下，判别式指向成员 k 而声明序回退成员 0，两者快照不同（成员 k 的在场字段 ⊄ 成员 0 字段集时，如 `{kind:'file', name, tags}` 场景 image 回退只有 `{kind}`）。判别式主选与声明序回退必有一个成为「可观测行为」——选判别式即违约。
-3. **收益为零**：判别式加速的价值在 validate（全扫描昂贵）；提取的试验在「接受」路径上短路（首成员接受即返回）、在「真 issue」路径 fail-fast（首个错位即止）——判别式跳转省不了渐进成本。
+3. **收益为零（R2.4 #482 重写）**：判别式加速的价值在 validate（全扫描昂贵）；但 R2.4 起提取器**必须试验全部成员**以构造并集视角（§4.5.2 出口 1）——判别式跳转至多改变试验顺序、**省不了任何成员的视角贡献**；「真 issue」路径的 fail-fast 仍成立（首个错位即止），但「接受」路径已无短路可省。第 1 点（ADR-0003 缓存条款）与第 2 点（可构造反例）不因 R2.4 改变——判别式主选仍被否。
+4. **本修复不是 ADR-0003 被否的「联合方案 C（字段并集超集）」（R2.4 新增）**：方案 C 把派生表示替换为字段并集超集对象、丢失互斥信息；R2.4 只把提取投影改为「接受成员视角并集」——派生表示 `{kind:'union', members}` 与 any-of 匹配不变，互斥仍由 `validateLogicalSnapshot` 按值逐成员裁决（对照表见 `wiki/raw/task_issue-482_design.md` §7.5）。
 
 > 对称先例：validate.ts:396-407 段 0 的纪律是「命中且零 issue 才接受，否则回落全扫描」——判别式仅加速静默接受。提取器更彻底：连加速都不做（试验本身廉价）。
 
 #### 4.5.4 出口 3 的内联消化与递归终止（R2/#7 重写：`undetermined` 已删除）
 
 walkUnion 的三个出口全部返回 `WalkResult`（value/issue）——**不存在第三种向上返回值**：出口 3 的回退 `walk(members[0])` 本身是普通提交提取，返回两结局。递归终止论证：回退目标是 resolve 后的成员节点，成员经 ref 解析构成的图无环（合法 derived 由 E106 保证；手造环在 §4.4 解析器 inFlight 检测即抛 → E100），故「union → 其成员 0 →（若为 union）→ 其成员 0 → …」的回退链严格沿无环成员图下降，有限步内落到非 union 节点终止。R1 的 `WalkResult` 第三结局 `'undetermined'` 与 map/array 通路四处 `undeterminedFallback` 防御分支已**全部删除**（D12）：类型即不变式——SA3 无法实现、也无法测试一个「永不发生」的分支。
+
+> **R2.4 注记（m-4 / #482）**：出口 3 的终止论证不变；R2.4 起出口 1 亦递归（`trialMember → walk → 嵌套 walkUnion`）且 `mergeUnionViews` 自身递归——终止性由成员图无环（E106；ref 解析每调用局部 memo + inFlight 环守卫）与 live `Y.Array` 有限长度（每层 `mergeUnionViews` 的数组分支按下标 `0..len-1`、对象分支按有限键集递归，递归深度 ≤ 快照深度）保证。
 
 ### 4.6 plain 值深拷贝与 JSON 值域断言（D6——R2/#2/#3/#8 重写；R2.3 number 拆支：PR #81 owner review P1）
 
@@ -554,7 +567,7 @@ function renderPath(path: Array<string | number>): string {
 | 封闭 map 字段 | **字段声明序**（`derived.structure` 的 `fields` 数组序） | 求值器按声明序物化（evaluate.ts:172）；fail-fast 的「首错位字段」语义 = 声明序首个 |
 | Record 动态键 | **`Y.Map.keys()` 插入序** | P7 实测：插入序稳定、覆写不换位——同 doc 状态下确定 |
 | Y.Array 元素 | 下标升序 | 平凡 |
-| union 成员 | 声明序 | ADR-0003 any-of + INV-8 |
+| union 成员 | 声明序 | ADR-0003 any-of + INV-8；R2.4：**合并键序 = 首接受视角键序 + 后续视角新键按出现序追加**（确定性） |
 | plain 值键 | `Object.keys` 原序 | 源值序透传 |
 
 快照键插入序同源（map 出 = 字段声明序；Record 出 = keys 序）——同输入逐字节同输出（`JSON.stringify` 确定性）。
@@ -562,7 +575,7 @@ function renderPath(path: Array<string | number>): string {
 ### 4.10 复杂度（D11）
 
 - 主遍历：O(结构树覆盖的 live 节点数) 单遍。
-- union 试验：每 union ≤ 成员数 × 子树（试验 fail-fast / 接受短路）；最坏嵌套全软拒场景理论上有 `m^深度` 型上界（m = 成员数、深度 ≤ 100），但构造它需要 schema 作者写全成员互相软拒的指数嵌套联合 + doc 全量填充——v1 不设显式预算（D11），登记为已知界：**真实 schema（m、深度个位数）下成本与文档规模线性同阶**。
+- union 试验：每 union 全成员试验（R2.4 起无接受短路），≤ 成员数 × 子树（fail-fast 保留）；`mergeUnionViews` 随快照深度线性递归；最坏嵌套全软拒场景理论上有 `m^深度` 型上界（m = 成员数、深度 ≤ 100），但构造它需要 schema 作者写全成员互相软拒的指数嵌套联合 + doc 全量填充——v1 不设显式预算（D11），登记为已知界：**真实 schema（m、深度个位数）下成本与文档规模线性同阶**。
 - 内存：快照 O(提取值规模)；ref memo / trial 无跨调用状态（全调用局部——对齐 validate.ts 纯函数纪律）。
 
 ## §5. SA6 21 用例 ↔ 设计条款逐条映射（行为对账）
@@ -595,6 +608,8 @@ function renderPath(path: Array<string | number>): string {
 
 > **R2 同步注记（SA2 #1/#2/#5 修订对 §5 的影响）**：21 用例推演**结论全部不变**——R1 表中 union 各行（幸福路径/U1/U2/U3/X2/R2）的推演在 R2 试验语义下重走：前置载体判定一步在这些用例的 live 值（Y.Map）上恒通过（成员均为 map 形、img1/doc1 值均 Y.Map），不改变成员试验的后续流程与仲裁结果；R2 行（Record 值 plain 对象）在 R1 推演中隐含假设的前置判定（SA2 #5 指出的脱节）现已成为 §4.5.1 明文第一步，推演与规格一致化（结论本就正确）。Record 形 union 成员与 plain 域违规（bigint/Date）不在 21 用例覆盖面内，属 SA2 红线 1–5 建议的**补充测试文件**行为面（§11 ALLOW LIST R2 追加）。
 
+> **R2.4 同步注记（issue #482）**：21 用例全部落在「单接受者直返（`accepted.length === 1`）」或「全拒 / 全软拒（出口 2/3 逐字不变）」路径，推演结论**全部不变**；新增的并集合并路径由契约 A/D/D-array/G 组、审计锚 AR/AH/AD/AX 与 A-6 #482 增补覆盖（§11 R2.4 追加）。
+
 ## §6. 边界与防御性设计清单（拒绝虚假降级对照）
 
 | # | 边界条件 | 设计裁决 | 为什么不是静默降级（对照 SKILL 立法） |
@@ -609,7 +624,7 @@ function renderPath(path: Array<string | number>): string {
 | B8 | 手造 derived（ref 缺名/环/structure 非 root） | DOCRT-E100（崩溃边界） | 上游 bug 不静默产出垃圾 ok:true——对齐 evaluate.ts 手造 IR 纪律 |
 | B9 | 探针/载体判定不可达态（function/symbol **直接位**、AbstractType 第五类、探针第四级全失败） | DOCRT-E100 | loud assert：公共 API 造不出的状态若出现，即实现或环境缺陷信号（A2/A3 + R2.1 复现：function/symbol **直接位** set 期即抛；**内嵌路由可达、归 B7 值域违规真 issue**——N1–N3/R-2 改判） |
 | B10 | 对抗深嵌套 doc | yjs 构造期自身先炸（P24）+ 崩溃边界兜底 RangeError | 环境极限的诚实上报，非吞掉 |
-| B11 | 判别式字段缺失于派生物（非契约缓存被剥离） | 行为逐字节不变 | INV-4 构造性保证（提取器不读 discriminator）——非「容错」，是「无依赖」 |
+| B11 | 判别式字段缺失于派生物（非契约缓存被剥离） | 行为逐字节不变 | INV-4 构造性保证（提取器不读 discriminator）——非「容错」，是「无依赖」；R2.4 锚：契约 F 组（剥离全部 `discriminator` 节点 + 篡改全部 `byValue` 指向成员 0，合法与非法文档输出均逐字节不变） |
 | B12 | **bigint 落 leaf/plain 位（含数组内嵌、跨端传播）**（R2/#2 新增） | 真 issue（actual='bigint'，D9② 申报词）——**绝不 E100** | A1/D2/E1 实测可达：公开可达的用户脏数据上报「内部错误」= 错误信号语义域错位，误导排障去查不存在的引擎缺陷；真 issue 保持四字段可锚定 |
 | B13 | **Date/RegExp/类实例落 plain 位**（R2/#3 新增） | 原型守卫 → 真 issue（actual='non-plain object'，message 附 constructor 名）——**禁静默投影 `{}`** | C1/C2 实测：`Object.keys(Date)=[]` 直扫产出 ok:true `{}` = 时间戳语义蒸发的**伪降级**（SKILL 立法典型样例——正常写入流程 materializeRoot 未建，出现即脏数据，应 loud）；与 B7 undefined 数组元素纪律一致 |
 | B14 | **union 成员根载体错位 / Record 形成员**（R2/#1/#5 新增） | 前置载体判定 → 拒 + 真 issue；Record 形试验 = 直接 walk | 前者杜绝 TypeError→E100 误分类（载体错位是用户可见数据问题，非内部错误）；后者纠正「`'<key>'` 字面段名被当缺席字段」的 any-of 违约——两处都是把**可达输入从错误语义域归位到正确语义域**，非新增降级 |
@@ -617,6 +632,9 @@ function renderPath(path: Array<string | number>): string {
 | B16 | **Record 动态键 `'__proto__'`（R2.2/F-1 新增，SA4 A-4 实测回流）** | 一切写快照对象的键经 `putSnapshotKey`（defineProperty）安全写入——own 键保真、原型不可劫持（D13）；SA3 修复半径 = extract.ts Record 分支一行级（封闭 map/trialMember 分支统一为防御纵深，行为不变）；SA6 回归锚 = 标量 + 嵌套 map 两用例（own 键保留 + JSON 往返含该键 + 快照原型仍 `Object.prototype`） | `ymap.set('__proto__', v)` 公共 API 直接可达（keyPattern 零消费为 D4/B5 明文）——赋值式下标量值键静默丢失、对象值原型劫持，且 validateLogicalSnapshot 只看快照**永难发现**（端到端零信号静默丢失，B13/B15 同判例伪降级）；与 §4.6 plain 值 own `__proto__` 纪律（B15）同源对齐——同文件两分支纪律必须一致（SA4 D 对照探针铁证） |
 | B17 | **plain 对象 throwing getter（R2.2 登记，SA4 F-3）** | 维持 E100 归类（裁量）：`set('g', { get x(){ throw } }` 存原引用成功，copyPlainValue 读 `v[k]` 触发 getter throw → 顶层 catch → E100 结构化返回（message 含原异常文案，可排障） | 响亮（ok:false）不静默；该值形需原型合法对象内嵌 throwing accessor——本地可达但极罕见，远窄于 F-1/B13 的日常脏数据面；为此扩申报词（D9② 再增一词）收益近零、申报面扩大——维持 'internal' 归类，SA7 动态面已由 SA4 A-3 E100-7 探针代验（「boom」message 可排障） |
 | B18 | **非有限 number（NaN/±Infinity）混入 number 位**（R2.3 新增——PR #81 owner review P1；可达位置：leaf 直存 / plain object 值 / plain array 元素 / Record 值 / union 成员内） | number 拆支：仅 `Number.isFinite(v)` 直通，否则真 issue（expected `'plain value'` / actual `'non-finite number'`——D9② 第六词，风格与 `'non-plain object'` 同构 non- 否定短语；path 锚定声明节点、loc 内部位置线进 message 不进 path——B7/R2/#8 纪律同款）；有限 number（整数/0/-0/小数）正向对照不受影响；修复形态由 owner 立法冻结（拆支 + 守卫 + 申报词 + 必补回归 8 条） | owner review 实测：三值全部 ok:true 进快照、`JSON.stringify` 后**无信号变 `null`**——INV-1「JSON 往返全等」静默击穿，B12/B13 同判例伪降级（可达脏数据必须 loud，禁静默变形）；owner review 指令即 B17「扩词需正当收益」裁量基准下的正当性依据（SA5 §8 申报词核对：备选 `'NaN'`/`'number'`/`'Infinity'` 均否决） |
+| B19 | **union 视图合并不可达态（R2.4 #482 新增）**：同键各视角投影族分歧（对象 / 数组 / 标量）或数组长度分歧 | `mergeUnionViews` throw → `extractYjsSnapshot` 顶层崩溃边界 `DOCRT-E100` | 同一 live 载体的投影族恒同（Y.Map → 对象、Y.Array → 等长数组、XML → 字符串、plain → 逐字节同值）——分歧即实现/环境缺陷信号；**禁静默取首/取并**（fail loud，对齐 B8/B9 与 `carrierMismatchIssue` null 不可达态先例）。可达的「异形」只有对象键集不同 / 数组元素对象形状不同——正是递归合并用例 |
+| B20 | **范围边界：未被任何接受成员声明的键**（R2.4 #482 显式让渡） | 不进快照（D4 既有口径，pre-existing；本票不引入、不修复） | keep-root 与 union 边界写都看不到这些键：live 保留、不检测、不修复；可达前提是文档已违反 phase-1 前置（带外写 / 损坏存量）；不提供通用未知键检查（owner 范围边界；契约 E-0 负控锚定提取侧；全局合法性重建另票——ADR-0007 #237 条款 4(iv) / ADR-0010 follow-up (a)） |
+| B21 | **Record 形成员参与并集、无 carve-out（R2.4 #482 新增）** | union 试验全部成员后，Record 成员视角按在场键集并入并集；合并结果 = 在场键集 | owner 裁决①「合并**所有**结构接受成员视角」无例外；v1-spec L210–213「联合键空间 = 成员字段键集之并集」在投影层的兑现；carve-out 将与契约 E-0 组冲突，且会在「Record \| 封闭对象」混合场景复现丢键（封闭成员在前时首个接受者丢动态键）；不引入方案 C 式过度接受——并集视角仍由 validateLogicalSnapshot 按值逐成员裁决 |
 
 ## §7. 包集成（AC5 落位）与验收映射
 
@@ -676,6 +694,8 @@ function renderPath(path: Array<string | number>): string {
 
 > **R2/#4 登记（SA8 note-5 裁决落实；R2.1/R-2 同步改判；R2.3 增报第六词——PR #81 owner review P1）**：本设计对 SA6 冻结契约 F4（expected/actual 五值词汇表）存在**一处已申报的扩展面**——`ExtractIssue.actual` 在 plain 域违规路径可取 D9② 申报词（`'bigint'` / `'undefined'` / `'non-plain object'` / `'function'` / `'symbol'` / `'non-finite number'` **六词均可达**：前三者 A1/D1/C1，第四五者 N1–N3 plain 子树内嵌路由——R2.1 改判；第六者 NaN/±Infinity 于 leaf 直存 / plain object 值 / plain array 元素 / 跨端 E1 均可达——SA5 §2 复现 [1]–[4] 实证，R2.3 增报）与 E100 路径的 `'internal'`（D9①）；`expected` 侧恒词汇表内值（plain 域违规 = `'plain value'`）。第六词风格与 `'non-plain object'` 同构（non- 否定短语；备选 `'NaN'`/`'number'`/`'Infinity'` 否决理由见 SA5 §8），owner review 指令即 B17「扩词需正当收益」裁量基准下的正当性依据（B18）。该扩展不触碰 SA6 21 用例与既有 4 份测试文件的任何断言（均未锚定 number 相关 actual——SA5 §8 核对），但属「设计偏离冻结契约必须显式说明并由 SA4 复核」的辖域——SA4 Phase 3 请对本节 + D9 一并裁决。SA6 冻结测试文件**不因此改动**（第六词回归锚由新文件 `extract-nonfinite-number.test.ts` 承担，§11 R2.3 追加）。
 
+> **R2.4 登记（issue #482 回写，2026-12-01）**：`extractYjsSnapshot` 的 union 位投影语义变化——(a) **合法数据无损**：快照键空间 = 联合键空间（成员字段键集并集）的在场部分，keep-root / union 边界 mutate / 写后核验的误报与 fatal 消除；(b) **非法数据 validate 结果可能从放行变拒绝**（关闭校验绕过——如 `Record | 封闭对象` 联合下含值非法动态键的存量文档从「因丢键而放行」变为正确 400；owner 预期）；(c) **脏数据可观测变化（m-6）**：全成员试验把后位成员独有 plain 字段内的 throwing getter（B17）从修订前的 ok:true（有损短路——该成员被跳过）变为 E100 结构化返回——B17 同款归类，零数据风险；(d) 调用方影响面见 `wiki/raw/task_issue-482_design.md` §11（keep-root / `set([])` legacy / mutation-local legacy / install-verify 全部零代码改动；导航 seam 由同票 R-6/R-7 加固）。本轮仅设计文档回写，非新设计轮。
+
 ### 改动函数
 
 | 函数 | 文件 | 改动前契约 | 改动后契约 |
@@ -703,6 +723,9 @@ function renderPath(path: Array<string | number>): string {
 - `packages/doc-runtime/test/extract-union-trial.test.ts` — `[SA6 owned / R2 追加（SA2 红线 1/4）]` **可选增补**：union 试验语义行为面（Record 形成员接受、成员根载体前置判定、Record/对象成员声明序仲裁）——同上管辖
 - `packages/doc-runtime/test/extract-record-keyspace.test.ts` — `[SA6 owned / R2.2 追加（SA4 F-1 回归锚）]` **增补**：Record 动态键 `'__proto__'` 标量值与嵌套 map 值两用例——断言 own 键保留 + `JSON.parse(JSON.stringify(s))` 往返含该键 + 快照对象原型仍为 `Object.prototype`（D13/B16 防回归；冻结 21 + 增补 16 均未覆盖该面）
 - `packages/doc-runtime/test/extract-nonfinite-number.test.ts` — `[SA6 owned / R2.3 追加（PR #81 owner review P1 回归锚）]` **增补**：非有限 number 行为面——owner 必补 8 条（leaf 位 `NaN` / plain object 内 `Infinity` / plain array 内 `-Infinity` 均 ok:false + fail-fast 单 issue、expected `'plain value'` / actual `'non-finite number'`、path 锚定对应 schema 声明节点、有限 number 正向对照 + 快照 JSON 往返全等；锚点建议见 SA5 报告 §7，断言 helper 复用 extract-plain-domain.test.ts 的 expectFailIssue——四字段形状完整 + 非 `'internal'` 双守卫）
+- `packages/doc-runtime/test/issue-482-union-extract-deep-merge-contract.test.ts` — `[SA6 owned / R2.4 追加（issue #482 验收契约）]` 32 用例：keep-root 无损 / union 边界 mutate / 非法判别字段 400 零写入 / 深合并声明序无关 / 仲裁出口 / INV-4 / 键集一致性；断言面冻结（SA3 只读验证）
+- `packages/doc-runtime/test/issue-482-union-boundary-audit-anchors.test.ts` — `[R2.4 追加（SA1 设计 §10 审计裁决锚）]` 14 用例：AR-1/2/3（R-2/R-3/R-5）、AH-1/2(a)(b)(c)/3/4/5(a)(b)（R-6/R-7/R-12/R-13/R-14）、AD-13（D13）、AX-1（非方案 C）——与契约文件分离以保全来源
+- `packages/doc-runtime/test/issue-237-path-localized-validation-red.test.ts` — `[R2.4 追加（A-6 行为等价矩阵 #482 增补）]` CASES 追加 12 个 #482 用例（7 个由 SA6 落位 + 5 个由本设计 §13.2 B 落位：R-2/R-3/R-6/R-12/R-13 等价锚）
 - `wiki/raw/task_doc-runtime-extract-yjs-snapshot_design.md` — 本设计文档（SA1 产出）
 
 ### DENY LIST
@@ -773,3 +796,22 @@ function renderPath(path: Array<string | number>): string {
 | §11 DENY 项 `packages/doc-runtime/package.json` 与本轮 version bump 同步（SA4 R3 评审 F-R3-1 唯一阻塞项回流，2026-08-22 追加） | ✅ | §11 DENY LIST | 原判「不改」改注为「deps/exports/scripts 不改 + **version 字段随实质变更 commit 同步 bump（R2.3 登记 0.1.0→0.1.1）**」——依据 SA5 §6 影响面表 / 仓内 bump 惯例（vfsl 0.2.0 @ f07462d、persistence 0.1.2、vfsl-codegen 0.1.1）/ hard gate 版本门禁；消除 DENY 治理与实况（package.json 已 bump 至 0.1.1）的自相矛盾——修复代码本身零缺陷（SA4 R3 判定），SA3 零返工 |
 
 **R2.3 自检**：number 拆支后 **§4.6 伪代码 / docblock、§4.8 可达性行、D9②、§10 登记块、§6 B18 五处口径一致**（词恒 `'non-finite number'`、expected 恒 `'plain value'`、path 锚定声明节点 + loc 进 message 不进 path）；粗判层 carrierOf（§4.1）对 number 恒 `'plain value'` **零变更**——D1 两层判定不变式保持（结构错位位 actual 恒五值词汇表，细粒度拒绝归细判层，bigint 先例同构；SA5 §5 已论证 extract.ts:259 是全库唯一放行点、单点修复完整覆盖）；有限 number 正向对照面（整数/0/-0/小数）不受影响（SA5 复现 [5]）；SA6 冻结 21 用例与既有 4 份测试文件断言零冲突（均未锚定 number 相关 actual——SA5 §8 逐处核对）；§11 ALLOW 只增不删；历史评审记录（R2 回应表 / R2.1 / R2.2 节）零改写。
+
+
+### R2.4 发布后修订轮回写：issue #482——union 提取键空间并集深合并（2026-12-01）
+
+> **2026-12-01 修订轮回写：issue #482（bug）**。触发：`walkUnion` 的「首个接受者胜 + 成员试验只按字段在场判定」使**被选中成员同时决定输出快照的键集**——union 真实成员声明序不在首位、且靠前成员的必填字段集 ⊆ 当前数据在场键集时，真实成员独有字段被静默丢弃（`packages/doc-runtime/src/extract.ts`）。下游 keep-root（`schema-replace.ts`）对**合法**存量 ROOT 报缺必填 400、union 边界 mutate 触发 `DOCRT-E201`/`DOCRT-E204` fatal、非法判别字段写入被放行——即本设计 §4.5.2/§4.5.3 第 3 点「接受短路」盲点被 SA3 忠实实现（与 R2.3 同型：设计层缺口传导，非实现走样）。owner 裁决①–⑤（issue 评论 `7302861101`，`updated_at 2026-12-01T06:25:47Z`，MEMBER；票面「裁决」节权威）：① 键空间并集提取、不读判别式；② 深合并（map 递归 / array 按下标 / 标量·XML 取首；D13 写入）；③ 仲裁出口 2/3 不变；④ 文档回写非 ADR、明示非方案 C；⑤ mutation-local 消费面审计并入同票。本轮仅设计文档回写（§4.5.2 / §4.5.3 第 3 点 + 新增第 4 点 / §4.5.1 注记 / §4.5.4 终止性注记 / D5 / D11 / D13 / §4.3 union 行 / §4.9 / §4.10 / §5 / §6 B11 + B19–B21 / INV 表 / §10 / §11），**非新设计轮**；机制面唯一变更点是 `walkUnion` 提交层仲裁与新增私有 `mergeUnionViews`，派生表示 / any-of / 判别式缓存条款 / 崩溃边界 / 公共 API 全部零变更。
+
+| 修订位置 | 内容摘要 |
+|---|---|
+| §4.5.2 | 伪代码替换：试验全部成员、不短路；出口 1 = ≥1 接受 → 深合并全部接受成员视角（单接受者直返）；出口 2/3 逐字不变；新增合并规则 / 不可达态（B19）/ Record 无 carve-out（B21）说明 |
+| §4.5.3 | 第 3 点「收益为零」重写（判别式跳转省不了任何成员的视角贡献；第 1/2 点仍成立）；**新增第 4 点**「不是 ADR-0003 被否的联合方案 C」 |
+| §4.5.4 | 新增终止性注记：出口 1 递归 + `mergeUnionViews` 递归的终止由成员图无环（E106）与 live `Y.Array` 有限长度保证 |
+| §4.5.1 | 新增注记：软拒/硬拒分类由 §4.5.2 消费（接受→收集；硬拒→首真 issue 候选；软拒→不收集不报错） |
+| D5 / D11 / D13 | 仲裁列改写为三出口 + 深合并；被否方案栏追加「首个接受者胜 / 浅合并 / Record carve-out」；成本约束与写入纪律覆盖面同步 |
+| §4.3 / §4.9 / §4.10 | union 行快照产出改为「全部结构接受成员视角的深合并」；合并键序确定性；无接受短路后的复杂度表述 |
+| §6 / INV 表 | B11 追加契约 F 组锚点；新增 B19（合并不可达态 loud）/ B20（D4 范围边界显式让渡）/ B21（Record 参与并集无 carve-out）；INV-4/INV-8 同步 |
+| §10 / §11 | R2.4 登记块（合法无损 / 非法由放行变拒绝 / B17 脏数据可观测变化）；ALLOW 追加契约文件、审计锚文件、A-6 #482 增补 |
+| `packages/doc-runtime/src/extract.ts` | 头注行 9–11 回写（试验全部成员 + 深合并 + 非方案 C）；`walkUnion` docblock 回写；`:88-89` 陈旧 docblock 修正（`readLogicalValueAtPath` **不**复用本遍历器——ADR-0008 读面 schema-independent，RA6） |
+
+> **交叉引用注记（RA7）**：`wiki/raw/task_237_design.md` §7.2 L222「导航仲裁与 `walkUnion` 纪律一致（声明序、载体前置、必填软拒、成员 0 回退）」自 R2.4 起需**并读**：`walkUnion` 不再首接受短路；换根导航（#482 R-6/R-7，`packages/doc-runtime/src/mutation.ts`）增「剩余路径容许性」偏好与 `UnionViewMismatchError` 领域拒绝。#237 文件本身不改（历史证据，非规范）。

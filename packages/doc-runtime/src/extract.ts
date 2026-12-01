@@ -6,9 +6,13 @@
  * 设计 §3.1/§4.3–§4.8（wiki/raw/task_doc-runtime-extract-yjs-snapshot_design.md）：
  * - 节点遍历全景表（§4.3）：root/map/array/xml-fragment/leaf/plain/union/ref 八 kinds
  *   全覆盖；缺失字段与未知键不报不进快照（D4，逻辑域归 validateLogicalSnapshot）；
- * - union 试验语义（§4.5）：判别式对提取器是死数据（D5/INV-4）；成员根载体前置判定
- *   （R2/#5）；Record 形成员试验 = 直接 walk（R2/#1）；三结局（接受/真 issue/软拒），
- *   首个接受者胜，全拒报声明序首真 issue，全软拒回退成员 0 提交提取；
+ * - union 试验语义（§4.5；issue #482 修订）：判别式对提取器是死数据（D5/INV-4）；成员根载体
+ *   前置判定（R2/#5）；Record 形成员试验 = 直接 walk（R2/#1）；三结局（接受/真 issue/软拒）。
+ *   提交层：试验**全部**成员、不在首个接受处短路；≥1 成员结构接受 → 深合并全部接受成员的快照
+ *   视角（map 递归 / array 按下标 / 标量·XML 取首；D13 写入）——快照键空间 = 联合键空间
+ *   （v1-spec §物化：成员字段键集之并集）的在场部分，合法数据恒无损；全拒 → 声明序首真 issue；
+ *   全软拒 → 回退成员 0（不变）。本修复不是 ADR-0003 被否的「联合方案 C」：派生表示与 any-of
+ *   匹配不变，互斥仍由 validateLogicalSnapshot 按值裁决；只有投影层改为并集视角；
  * - plain 值深拷贝 + JSON 值域断言（§4.6）：原型守卫（Date/类实例 → 真 issue）、
  *   bigint/数组内 undefined/function/symbol/non-finite number 内嵌 → 真 issue（D9② 申报词；
  *   non-finite number：leaf 直存 / plain object 值 / plain array 元素 / 跨端 E1 均可达——
@@ -85,8 +89,10 @@ export function extractYjsSnapshot(derived: DerivedSchema, doc: Y.Doc): ExtractR
 /**
  * 节点遍历（§4.3 全景表唯一分发点）：两结局（D12）。
  * 缺失检测先行（D4：get()===undefined 视同缺席）；错位即止不下钻（INV-3）。
- * @internal 包内复用接缝（issue #75）：read.ts 的 readLogicalValueAtPath 终点转换复用本
- * 遍历器（单一转换语义源，D7）；不经 index.ts 公共入口导出。
+ * @internal 包内复用接缝：mutation-local S5 边界提取、mutation.ts 导航视角试验、
+ * install-verify 重投影核复用本遍历器（单一转换语义源，D7）；`read.ts` 的
+ * `readLogicalValueAtPath` **不**复用（ADR-0008 读面 schema-independent，载体投影独立）；
+ * 不经 index.ts 公共入口导出。
  */
 export function walk(
   node: StructureNode,
@@ -152,9 +158,12 @@ export function walk(
 }
 
 /**
- * union 提交层仲裁（§4.5.2 唯一权威，恒两结局）：
- * 1. 首个接受者胜（any-of + 声明序，INV-8）；2. 全拒 → 声明序首个真 issue；
- * 3. 全软拒 → 回退成员 0 提交提取（结构不裁决，逻辑相位报缺必填）。
+ * union 提交层仲裁（§4.5.2 唯一权威，恒两结局；issue #482 修订）：
+ * 1. 试验全部成员、不在首个接受处短路；≥1 成员结构接受 → 深合并全部接受成员的快照视角
+ *    （mergeUnionViews；单接受者直接返回其视角）。快照键空间 = 联合键空间（v1-spec §物化：
+ *    成员字段键集之并集）的在场部分——合法数据恒无损（真实成员必接受）。
+ * 2. 全拒且有真 issue → 声明序首个真 issue（不变）。
+ * 3. 全软拒 → 回退成员 0 提交提取（不变；合并只作用于出口 1）。
  * 判别式（node.discriminator）零读取（D5/INV-4，构造性保证）。
  */
 function walkUnion(
@@ -163,17 +172,80 @@ function walkUnion(
   path: Array<string | number>,
   resolve: (node: StructureNode) => StructureNode,
 ): WalkResult {
-  let firstIssue: ExtractIssue | undefined; // 声明序首个真 issue（跨试验保留）
-  for (const member of node.members) { // 成员声明序（§4.9）
+  let firstIssue: ExtractIssue | undefined; // 声明序首个真 issue（跨试验保留，与 HEAD 同）
+  const accepted: unknown[] = []; // #482：全部结构接受成员的快照视角（成员声明序）
+  for (const member of node.members) { // 成员声明序（§4.9）——不再短路
     const t = trialMember(resolve(member), live, path, resolve);
-    if (t.accept) return { kind: 'value', snapshot: t.snapshot }; // 首个接受者胜
+    if (t.accept) {
+      accepted.push(t.snapshot); // 软拒 = 不进 accepted；硬拒 = firstIssue 候选
+      continue;
+    }
     if (t.issue !== undefined && firstIssue === undefined) firstIssue = t.issue;
   }
-  if (firstIssue !== undefined) return { kind: 'issue', issue: firstIssue }; // 全拒但有真错位
+  if (accepted.length > 0) { // 出口 1（≥1 接受）
+    return { kind: 'value', snapshot: accepted.length === 1 ? accepted[0] : mergeUnionViews(accepted, path) };
+  }
+  if (firstIssue !== undefined) return { kind: 'issue', issue: firstIssue }; // 出口 2（逐字不变）
   const first = node.members[0];
-  if (first === undefined) throw new Error('union 无成员（手造派生物）'); // → 崩溃边界 E100
-  // 全软拒：回退成员 0 提交提取（普通 walk——缺必填从软拒还原为跳过，D4）
-  return walk(resolve(first), live, path, resolve);
+  if (first === undefined) throw new Error('union 无成员（手造派生物）'); // → 崩溃边界 E100（不变）
+  return walk(resolve(first), live, path, resolve); // 出口 3（逐字不变）
+}
+
+/** 视角分类（快照为纯 JSON：对象原型恒 Object.prototype/null，无数组以外的容器）。 */
+type ViewClass = 'scalar' | 'array' | 'object';
+function classifyView(v: unknown): ViewClass {
+  if (v === null || typeof v !== 'object') return 'scalar'; // 标量 / null / XML 字符串
+  if (Array.isArray(v)) return 'array';
+  return 'object'; // Y.Map 投影对象（map / Record 形）
+}
+
+/**
+ * union 接受成员视角深合并（issue #482 裁决②）。规则：
+ *  - 各视角分类必须一致；不一致 = 不可达态（同一 live 载体的投影族恒同）→ throw → DOCRT-E100。
+ *  - scalar：各视角按构造恒等 → 取首个（声明序）。
+ *  - array：长度必须相等（同一 Y.Array）——不等 → throw（不可达态）；逐下标收集各视角元素，
+ *    单视角元素直接复用，多视角元素递归合并。
+ *  - object：键序 = 首视角键序 + 后续视角新键按其出现序追加（INV-8 确定性）；每键收集持有
+ *    该键的视角值，单视角直接复用，多视角递归合并；写入一律 putSnapshotKey（D13——Record
+ *    动态键可达 '__proto__'）。
+ * 不可达态裁决为 throw（→ 顶层崩溃边界 E100）：投影族 / 数组长度分歧是实现/环境缺陷信号，
+ * 禁静默取首/取并（B19；对齐 carrierMismatchIssue 的 null 不可达态先例）。
+ */
+function mergeUnionViews(views: readonly unknown[], path: Array<string | number>): unknown {
+  const classes = new Set<ViewClass>();
+  for (const v of views) classes.add(classifyView(v));
+  if (classes.size !== 1) throw new Error(`union 视图合并不可达态（投影族分歧 @${renderPath(path)}）`);
+  const cls = classes.values().next().value as ViewClass;
+  if (cls === 'scalar') return views[0];
+  if (cls === 'array') {
+    const len = (views[0] as unknown[]).length;
+    for (const v of views) {
+      if ((v as unknown[]).length !== len) throw new Error(`union 视图合并不可达态（数组长度分歧 @${renderPath(path)}）`);
+    }
+    const out: unknown[] = [];
+    for (let i = 0; i < len; i++) {
+      const col = views.map((v) => (v as unknown[])[i]!);
+      out.push(col.length === 1 ? col[0] : mergeUnionViews(col, [...path, i]));
+    }
+    return out;
+  }
+  const out: Record<string, unknown> = {};
+  const keyOrder: string[] = [];
+  const seen = new Set<string>();
+  for (const v of views as Record<string, unknown>[]) {
+    for (const k of Object.keys(v)) {
+      if (seen.has(k)) continue; // 键序 = 首视角键序 + 后续视角新键出现序（INV-8 确定性）
+      seen.add(k);
+      keyOrder.push(k);
+    }
+  }
+  for (const k of keyOrder) {
+    const col = (views as Record<string, unknown>[])
+      .filter((v) => Object.hasOwn(v, k))
+      .map((v) => v[k]!);
+    putSnapshotKey(out, k, col.length === 1 ? col[0] : mergeUnionViews(col, [...path, k])); // D13
+  }
+  return out;
 }
 
 /**
